@@ -63,6 +63,16 @@ body,
 /* Loading Overlay                                                            */
 /* -------------------------------------------------------------------------- */
 
+.audio-start-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(26, 28, 24, 0.88);
+}
+
 .loading-overlay {
   position: fixed;
   inset: 0;
@@ -1260,23 +1270,90 @@ body,
   animation: cinematicFadeUp 0.75s 0.16s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-.cinematic-intro-banner {
+.cinematic-intro-overlay {
   position: fixed;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
+  inset: 0;
   z-index: 45;
-  padding: 10px 26px;
-  border-radius: 999px;
-  background: rgba(16, 13, 10, 0.78);
-  border: 1px solid rgba(244, 239, 230, 0.22);
-  color: #f4efe6;
-  font-family: var(--font-display, 'Barlow Condensed', sans-serif);
-  font-size: clamp(18px, 2.4vw, 24px);
-  letter-spacing: 0.14em;
   pointer-events: none;
-  backdrop-filter: blur(8px);
-  animation: cinematicFadeUp 0.45s ease-out both;
+}
+
+.cinematic-intro-vignette {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at 50% 40%, transparent 35%, rgba(16, 13, 10, 0.32) 100%);
+  animation: matchIntroVignette var(--match-intro-duration) ease-in-out both;
+}
+
+.cinematic-intro-banner {
+  position: absolute;
+  top: 24%;
+  left: 0;
+  right: 0;
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(8px, 1.5dvh, 14px);
+  padding-inline: max(20px, var(--safe-left), var(--safe-right));
+  color: var(--text-cream);
+  text-align: center;
+  text-shadow: 0 2px 12px rgba(16, 13, 10, 0.45);
+}
+
+.cinematic-intro-banner > * {
+  animation:
+    matchIntroTitleIn 0.36s var(--intro-stagger) var(--ease-out-expo) both,
+    matchIntroTitleOut 0.28s calc(var(--match-intro-duration) - 0.28s - var(--intro-stagger)) ease-in forwards;
+}
+
+.cinematic-intro-eyebrow {
+  --intro-stagger: 0s;
+  font-family: var(--font-ui);
+  font-size: clamp(9px, 1vw, 11px);
+  font-weight: 500;
+  letter-spacing: 0.3em;
+}
+
+.cinematic-intro-title {
+  --intro-stagger: 0.08s;
+  font-family: var(--font-display);
+  font-size: clamp(30px, 5.6vw, 68px);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.08em;
+  text-wrap: balance;
+}
+
+.cinematic-intro-separator {
+  --intro-stagger: 0.14s;
+  width: clamp(42px, 5vw, 64px);
+  height: 1px;
+  background: currentColor;
+  box-shadow: 0 1px 6px rgba(16, 13, 10, 0.3);
+}
+
+.cinematic-intro-subtitle {
+  --intro-stagger: 0.19s;
+  font-family: var(--font-ui);
+  font-size: clamp(10px, 1.1vw, 12px);
+  font-weight: 400;
+  line-height: 1.4;
+  letter-spacing: 0.2em;
+}
+
+@keyframes matchIntroTitleIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes matchIntroTitleOut {
+  from { opacity: 1; transform: translateY(0); }
+  to { opacity: 0; transform: translateY(-4px); }
+}
+
+@keyframes matchIntroVignette {
+  0%, 100% { opacity: 0; }
+  25%, 65% { opacity: 1; }
 }
 
 .cinematic-defeat-vignette {
@@ -1315,7 +1392,8 @@ body,
 @media (prefers-reduced-motion: reduce) {
   .menu-stage.is-revealed .menu-hero,
   .menu-stage.is-revealed .menu-nav,
-  .cinematic-intro-banner,
+  .cinematic-intro-banner > *,
+  .cinematic-intro-vignette,
   .cinematic-defeat-vignette,
   .result-backdrop.is-cinematic-reveal {
     animation: none;

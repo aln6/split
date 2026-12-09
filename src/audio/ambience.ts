@@ -4,7 +4,7 @@ import { AUDIO_PATHS } from './audioConfig';
 class ClassroomAmbienceEngine {
   private isRunning = false;
   private generation = 0;
-  private stopFns: Array<() => void> = [];
+  private stopFns: Array<(immediate?: boolean) => void> = [];
   private timers: Set<ReturnType<typeof setTimeout>> = new Set();
 
   start() {
@@ -47,11 +47,11 @@ class ClassroomAmbienceEngine {
   ) {
     const handle = await audioManager.startBufferLoop(url, 'ambience', pos, gainVal, 0.9);
     if (!this.isRunning || this.generation !== token) {
-      handle?.stop(0.2);
+      handle?.stop(0);
       return;
     }
     if (handle) {
-      this.stopFns.push(() => handle.stop(0.4));
+      this.stopFns.push((immediate) => handle.stop(immediate ? 0 : 0.4));
     } else {
       fallback();
     }
@@ -326,11 +326,12 @@ class ClassroomAmbienceEngine {
     });
   }
 
-  stop() {
+  stop(immediate = false) {
     this.isRunning = false;
+    this.generation += 1;
     for (const t of this.timers) clearTimeout(t);
     this.timers.clear();
-    for (const fn of this.stopFns) fn();
+    for (const fn of this.stopFns) fn(immediate);
     this.stopFns = [];
   }
 }

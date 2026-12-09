@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { useSceneStore } from '../state/useSceneStore';
 import { useGameStore } from '../state/useGameStore';
 import { useAppStore } from '../state/useAppStore';
 import { getValidSplitOptions } from '../game/rules';
 import { emitGameEvent } from '../audio/gameEvents';
 import { useCinematicStore } from '../cinematics/cinematicStore';
+import { CINEMATIC_TIMING } from '../cinematics/cinematicConfig';
 import { SettingsPanel } from './MenuOverlay';
 
 function FullscreenEnterIcon() {
@@ -56,6 +57,7 @@ export function GameHud() {
 
   const hands = useGameStore((s) => s.hands);
   const gameMode = useGameStore((s) => s.gameMode);
+  const difficulty = useGameStore((s) => s.difficulty);
   const isAiThinking = useGameStore((s) => s.isAiThinking);
   const currentPlayer = useGameStore((s) => s.currentPlayer);
   const selectedHandId = useGameStore((s) => s.selectedHandId);
@@ -215,8 +217,21 @@ export function GameHud() {
     <>
       {defeatMoodActive && <div className="cinematic-defeat-vignette" aria-hidden="true" />}
       {introBannerText && (
-        <div className="cinematic-intro-banner" role="status" aria-live="polite">
-          <span>{introBannerText}</span>
+        <div
+          className="cinematic-intro-overlay"
+          style={{ '--match-intro-duration': `${CINEMATIC_TIMING.matchIntro.bannerDurationSec}s` } as CSSProperties}
+        >
+          <div className="cinematic-intro-vignette" aria-hidden="true" />
+          <div className="cinematic-intro-banner" role="status" aria-live="polite">
+            <p className="cinematic-intro-eyebrow">MATCH START</p>
+            <h2 className="cinematic-intro-title">
+              {gameMode === 'local' ? 'LOCAL TWO PLAYER' : 'VS COMPUTER'}
+            </h2>
+            <span className="cinematic-intro-separator" aria-hidden="true" />
+            {gameMode === 'pvc' && (
+              <p className="cinematic-intro-subtitle">{difficulty.toUpperCase()} DIFFICULTY</p>
+            )}
+          </div>
         </div>
       )}
       <header className={`hud-layer${isSceneReady && !isEnteringMatch ? ' is-ready' : ''}`} aria-label="Game controls">

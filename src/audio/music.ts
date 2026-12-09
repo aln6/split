@@ -30,7 +30,7 @@ class BackgroundMusicEngine {
   }
 
   setMode(nextMode: MusicMode) {
-    if (this.mode === nextMode && this.isRunning) return;
+    if (this.mode === nextMode) return;
     this.mode = nextMode;
     if (!this.isRunning || !audioManager.getIsUnlocked()) return;
     void this.activateTrack(nextMode);
@@ -47,7 +47,7 @@ class BackgroundMusicEngine {
     const url = targetMode === 'menu' ? AUDIO_PATHS.music.menu : AUDIO_PATHS.music.gameplay;
     const handle = await audioManager.startBufferLoop(url, 'music', null, 0.72, 0.85);
     if (!this.isRunning || this.generation !== token) {
-      handle?.stop(0.2);
+      handle?.stop(0);
       return;
     }
 
@@ -164,12 +164,12 @@ class BackgroundMusicEngine {
     });
   }
 
-  stop() {
+  stop(immediate = false) {
     this.isRunning = false;
     this.generation += 1;
     this.stopProcedural();
     if (this.activeLoopStop) {
-      this.activeLoopStop(0.35);
+      this.activeLoopStop(immediate ? 0 : 0.35);
       this.activeLoopStop = null;
     }
   }

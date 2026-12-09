@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useAudioState } from '../audio/audioBridge';
 import { useAppStore, GraphicsQuality } from '../state/useAppStore';
 import { useGameStore } from '../state/useGameStore';
 import { useSceneStore, CameraMode } from '../state/useSceneStore';
@@ -284,12 +285,13 @@ export function MenuOverlay() {
   const startOpeningIfNeeded = useCinematicStore((s) => s.startOpeningIfNeeded);
   const skipOpening = useCinematicStore((s) => s.skipOpening);
   const startMatchIntro = useCinematicStore((s) => s.startMatchIntro);
+  const audioStartupComplete = useAudioState((s) => s.startupComplete);
 
   useEffect(() => {
-    if (isSceneReady && screen === 'main') {
+    if (isSceneReady && audioStartupComplete && screen === 'main') {
       startOpeningIfNeeded();
     }
-  }, [isSceneReady, screen, startOpeningIfNeeded]);
+  }, [isSceneReady, audioStartupComplete, screen, startOpeningIfNeeded]);
 
   useEffect(() => {
     if (activeSequence !== 'opening') return;
@@ -302,7 +304,7 @@ export function MenuOverlay() {
     return () => window.removeEventListener('keydown', onKey);
   }, [activeSequence, skipOpening]);
 
-  if (screen === 'playing') return null;
+  if (screen === 'playing' || !audioStartupComplete) return null;
 
   const launchMatch = (mode: 'pvc' | 'local', diff: Difficulty) => {
     emitGameEvent('uiClick', { kind: 'primary' });

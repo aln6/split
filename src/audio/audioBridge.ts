@@ -14,6 +14,21 @@ import {
 import { onGameEvent } from './gameEvents';
 import { useAppStore } from '../state/useAppStore';
 import { useGameStore } from '../state/useGameStore';
+import { useCinematicStore } from '../cinematics/cinematicStore';
+import { AUDIO_PATHS } from './audioConfig';
+import { create } from 'zustand';
+
+export const useAudioState = create<{
+  status: 'checking' | 'ready' | 'blocked' | 'unavailable';
+  startupComplete: boolean;
+}>(() => ({ status: 'checking', startupComplete: false }));
+
+let requestPlayback: () => void = () => {};
+
+// Called directly by the start button as well as the capture-phase gesture listeners.
+export function requestAudioStart() {
+  requestPlayback();
+}
 
 let initialized = false;
 let unsubscribers: Array<() => void> = [];
@@ -31,7 +46,10 @@ function syncAudioMixAndSceneState() {
     muted: app.muted,
   });
 
-  if (app.screen !== 'playing') {
+  if (useCinematicStore.getState().activeSequence !== 'none') {
+    audioManager.setAudioSceneState('cinematic');
+    backgroundMusic.setMode(app.screen === 'playing' ? 'gameplay' : 'menu');
+  } else if (app.screen !== 'playing') {
     audioManager.setAudioSceneState('menu');
     backgroundMusic.setMode('menu');
   } else if (app.isPaused) {
@@ -55,24 +73,82 @@ export function initAudioBridge(): () => void {
     return () => {};
   }
   initialized = true;
+  let alive = true;
+  let prepared: Promise<unknown> | null = null;
+  useAudioState.setState({ status: 'checking' });
 
-  const handleUserGesture = () => {
-    void audioManager.unlock().then((ok) => {
-      if (ok) {
+  const startWhenReady = () => {
+    if (!useAudioState.getState().startupComplete) {
+      useAudioState.setState({ status: 'checking' });
+    }
+    if (!prepared) {
+      // All tracks share the one unlocked context; there are no HTMLAudioElement
+      // instances or deferred play() calls subject to a second autoplay policy.
+      prepared = Promise.all(Object.values(AUDIO_PATHS).flatMap(Object.values)
+        .map((url) => audioManager.loadAudioBuffer(url)));
+    }
+    void prepared.then(() => {
+      if (alive && !document.hidden && audioManager.getIsUnlocked()) {
+        syncAudioMixAndSceneState();
         classroomAmbience.start();
         backgroundMusic.start(useAppStore.getState().screen === 'playing' ? 'gameplay' : 'menu');
-        syncAudioMixAndSceneState();
+        useAudioState.setState({ status: 'ready', startupComplete: true });
       }
     });
   };
 
-  const handleVisibility = () => {
-    audioManager.setTabHidden(document.hidden);
+  const attemptPlayback = () => {
+    if (!alive || document.hidden) return;
+    if (!audioManager.getIsSupported()) {
+      useAudioState.setState({ status: 'unavailable', startupComplete: true });
+      return;
+    }
+    // Must stay before any await, fetch, promise continuation or React effect.
+    const attempt = audioManager.unlock();
+    void attempt.then((ok) => {
+      if (!alive || document.hidden) return;
+      if (ok) startWhenReady();
+      else if (!audioManager.getIsUnlocked()) useAudioState.setState({ status: 'blocked' });
+    });
+  };
+  requestPlayback = attemptPlayback;
+
+  const handleUserGesture = (event: Event) => {
+    if (!event.isTrusted || audioManager.getIsUnlocked()) return;
+    if (event.type === 'pointerdown' && (event as PointerEvent).pointerType !== 'mouse') return;
+    attemptPlayback();
   };
 
-  window.addEventListener('pointerdown', handleUserGesture, { passive: true });
-  window.addEventListener('keydown', handleUserGesture, { passive: true });
+  const hideAudio = () => {
+    // Invalidate pending loads and stop loops/timers before suspending their clock.
+    classroomAmbience.stop(true);
+    backgroundMusic.stop(true);
+    audioManager.setTabHidden(true);
+  };
+  const handleVisibility = () => {
+    if (document.hidden) hideAudio();
+    else {
+      audioManager.setTabHidden(false);
+      attemptPlayback();
+    }
+  };
+  const unsubscribeAudioState = audioManager.subscribeState(() => {
+    if (!alive || document.hidden) return;
+    if (audioManager.getIsUnlocked()) startWhenReady();
+    else useAudioState.setState({ status: 'blocked' });
+  });
+
+  const gestures = ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'] as const;
+  for (const event of gestures) {
+    window.addEventListener(event, handleUserGesture, { capture: true, passive: true });
+  }
   document.addEventListener('visibilitychange', handleVisibility);
+  window.addEventListener('pagehide', hideAudio);
+  window.addEventListener('pageshow', handleVisibility);
+  window.addEventListener('focus', handleVisibility);
+  syncAudioMixAndSceneState();
+  // Probe actual autoplay behavior; show the gate only on failure/pending resume.
+  handleVisibility();
 
   // Sync settings & screen state changes
   const unsubApp = useAppStore.subscribe(() => {
@@ -87,6 +163,10 @@ export function initAudioBridge(): () => void {
 
   // Subscribe to animation & UI events
   unsubscribers = [
+    unsubscribeAudioState,
+    useCinematicStore.subscribe((state, previous) => {
+      if (state.activeSequence !== previous.activeSequence) syncAudioMixAndSceneState();
+    }),
     unsubApp,
     unsubGame,
     onGameEvent('handSelected', ({ handId }) => {
@@ -135,13 +215,17 @@ export function initAudioBridge(): () => void {
   ];
 
   return () => {
-    window.removeEventListener('pointerdown', handleUserGesture);
-    window.removeEventListener('keydown', handleUserGesture);
+    alive = false;
+    requestPlayback = () => {};
+    for (const event of gestures) window.removeEventListener(event, handleUserGesture, true);
     document.removeEventListener('visibilitychange', handleVisibility);
+    window.removeEventListener('pagehide', hideAudio);
+    window.removeEventListener('pageshow', handleVisibility);
+    window.removeEventListener('focus', handleVisibility);
     for (const u of unsubscribers) u();
     unsubscribers = [];
-    classroomAmbience.stop();
-    backgroundMusic.stop();
+    classroomAmbience.stop(true);
+    backgroundMusic.stop(true);
     audioManager.dispose();
     initialized = false;
   };
