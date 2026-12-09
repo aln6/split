@@ -142,7 +142,11 @@ export const useGameStore = create<GameStoreState>((set, get) => {
           cur.gameMode === 'pvc'
             ? `YOU ${cur.scores.player1} — ${cur.scores.player2} COMPUTER`
             : `P1 ${cur.scores.player1} — ${cur.scores.player2} P2`;
-        cinematics.showLiveResult('ROUND DRAW', sub);
+        cinematics.showLiveResult('ROUND DRAW', sub, {
+          tone: 'neutral',
+          variant: 'roundResult',
+          holdDurationMs: 1250,
+        });
       }
       cinematics.transitionToRoundOutcome('draw');
 
@@ -205,7 +209,11 @@ export const useGameStore = create<GameStoreState>((set, get) => {
               ? 'MATCH WON'
               : 'MATCH LOST'
             : `${wonByP1 ? 'PLAYER 1' : 'PLAYER 2'} WINS`;
-        cinematics.showLiveResult(title, `FINAL SCORE: ${nextScores.player1} — ${nextScores.player2}`);
+        cinematics.showLiveResult(title, `FINAL SCORE: ${nextScores.player1} — ${nextScores.player2}`, {
+          tone: isDefeat ? 'loss' : 'win',
+          variant: 'matchResult',
+          holdDurationMs: isDefeat ? 2750 : 2600,
+        });
       }
 
       set({
@@ -243,7 +251,11 @@ export const useGameStore = create<GameStoreState>((set, get) => {
         cur.gameMode === 'pvc'
           ? `YOU ${nextScores.player1} — ${nextScores.player2} COMPUTER`
           : `P1 ${nextScores.player1} — ${nextScores.player2} P2`;
-      cinematics.showLiveResult(title, sub);
+      cinematics.showLiveResult(title, sub, {
+        tone: isDefeat ? 'loss' : 'win',
+        variant: 'roundResult',
+        holdDurationMs: isDefeat ? 1350 : 1250,
+      });
     }
 
     cinematics.transitionToRoundOutcome(isDefeat ? 'defeat' : 'victory');
@@ -382,12 +394,17 @@ export const useGameStore = create<GameStoreState>((set, get) => {
             const p1 = cur.scores.player1;
             const p2 = cur.scores.player2;
             const sub = cur.gameMode === 'pvc' ? `YOU ${p1} — ${p2} COMPUTER` : `P1 ${p1} — ${p2} P2`;
-            useCinematicStore.getState().showLiveResult('ROUND DRAW', sub);
+            useCinematicStore.getState().showLiveResult('ROUND DRAW', sub, {
+              tone: 'neutral',
+              variant: 'roundResult',
+              holdDurationMs: 3250,
+            });
           } else if (nextState.winner) {
             const rw = nextState.winner;
             const p1 = cur.scores.player1 + (rw === 'player1' ? 1 : 0);
             const p2 = cur.scores.player2 + (rw === 'player2' ? 1 : 0);
             const isMatchEnd = (rw === 'player1' ? p1 : p2) >= 2;
+            const tone = rw === 'player1' || cur.gameMode === 'local' ? 'win' : 'loss';
             const title = isMatchEnd
               ? cur.gameMode === 'pvc'
                 ? rw === 'player1'
@@ -404,7 +421,17 @@ export const useGameStore = create<GameStoreState>((set, get) => {
               : cur.gameMode === 'pvc'
                 ? `YOU ${p1} — ${p2} COMPUTER`
                 : `P1 ${p1} — ${p2} P2`;
-            useCinematicStore.getState().showLiveResult(title, sub);
+            useCinematicStore.getState().showLiveResult(title, sub, {
+              tone,
+              variant: isMatchEnd ? 'matchResult' : 'roundResult',
+              holdDurationMs: isMatchEnd
+                ? tone === 'loss'
+                  ? 4700
+                  : 4550
+                : tone === 'loss'
+                  ? 3350
+                  : 3250,
+            });
           }
         }
       },
@@ -477,7 +504,11 @@ export const useGameStore = create<GameStoreState>((set, get) => {
         if (get().matchGeneration !== token) return;
         set({ hands: nextState.hands });
         useCinematicStore.getState().triggerImpactShake();
-        useCinematicStore.getState().showLiveResult('SPLIT', '');
+        useCinematicStore.getState().showLiveResult('SPLIT', '', {
+          tone: 'neutral',
+          variant: 'split',
+          holdDurationMs: 1220,
+        });
         emitGameEvent('splitPalmContact', { player: actingPlayer, left, right });
         emitGameEvent('fingerTransition', {
           handId: leftId,

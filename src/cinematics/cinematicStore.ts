@@ -16,11 +16,21 @@ export type CinematicSequence =
   | 'defeat'
   | 'draw';
 
+export type CinematicTone = 'win' | 'loss' | 'neutral';
+
+export type CinematicVariant =
+  | 'split'
+  | 'round'
+  | 'finalRound'
+  | 'roundResult'
+  | 'matchResult';
+
 export interface IntroBanner {
   eyebrow: string;
   title: string;
   subtitle: string;
   isFinalRound?: boolean;
+  tone?: CinematicTone;
 }
 
 export interface FinalAttackFocus {
@@ -32,6 +42,9 @@ export interface FinalAttackFocus {
 export interface LiveResultText {
   title: string;
   subtitle: string;
+  tone: CinematicTone;
+  variant: 'split' | 'roundResult' | 'matchResult';
+  holdDurationMs: number;
 }
 
 interface CinematicState {
@@ -59,7 +72,15 @@ interface CinematicState {
   startSplitCinematic: (player: 'player1' | 'player2') => void;
   endSplitCinematic: () => void;
   triggerImpactShake: () => void;
-  showLiveResult: (title: string, subtitle: string) => void;
+  showLiveResult: (
+    title: string,
+    subtitle: string,
+    options?: {
+      tone?: CinematicTone;
+      variant?: 'split' | 'roundResult' | 'matchResult';
+      holdDurationMs?: number;
+    },
+  ) => void;
   endFinalAttackCinematic: () => void;
   transitionToRoundOutcome: (kind: 'victory' | 'defeat' | 'draw') => void;
   startMatchFinishCinematic: (
@@ -342,8 +363,16 @@ export const useCinematicStore = create<CinematicState>((set, get) => ({
     });
   },
 
-  showLiveResult: (title, subtitle) => {
-    set({ liveResultText: { title, subtitle } });
+  showLiveResult: (title, subtitle, options) => {
+    set({
+      liveResultText: {
+        title,
+        subtitle,
+        tone: options?.tone ?? 'neutral',
+        variant: options?.variant ?? 'roundResult',
+        holdDurationMs: options?.holdDurationMs ?? 3200,
+      },
+    });
   },
 
   endFinalAttackCinematic: () => {
