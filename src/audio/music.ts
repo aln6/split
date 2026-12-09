@@ -36,28 +36,28 @@ class BackgroundMusicEngine {
     // void this.activateTrack(nextMode);
   }
 
-  private async activateTrack(targetMode: MusicMode) {
-    const token = ++this.generation;
-    this.stopProcedural();
-    if (this.activeLoopStop) {
-      this.activeLoopStop(0.75);
-      this.activeLoopStop = null;
-    }
+  // private async activateTrack(targetMode: MusicMode) {
+  //   const token = ++this.generation;
+  //   this.stopProcedural();
+  //   if (this.activeLoopStop) {
+  //     this.activeLoopStop(0.75);
+  //     this.activeLoopStop = null;
+  //   }
 
-    const url = targetMode === 'menu' ? AUDIO_PATHS.music.menu : AUDIO_PATHS.music.gameplay;
-    const handle = await audioManager.startBufferLoop(url, 'music', null, 0.72, 0.85);
-    if (!this.isRunning || this.generation !== token) {
-      handle?.stop(0);
-      return;
-    }
+  //   const url = targetMode === 'menu' ? AUDIO_PATHS.music.menu : AUDIO_PATHS.music.gameplay;
+  //   const handle = await audioManager.startBufferLoop(url, 'music', null, 0.72, 0.85);
+  //   if (!this.isRunning || this.generation !== token) {
+  //     handle?.stop(0);
+  //     return;
+  //   }
 
-    if (handle) {
-      this.activeLoopStop = handle.stop;
-    } else {
-      // Fallback to nostalgic procedural motif when MP3 is not present
-      this.scheduleNextNote(250);
-    }
-  }
+  //   if (handle) {
+  //     this.activeLoopStop = handle.stop;
+  //   } else {
+  //     // Fallback to nostalgic procedural motif when MP3 is not present
+  //     this.scheduleNextNote(250);
+  //   }
+  // }
 
   private stopProcedural() {
     if (this.stepTimer !== null) {
