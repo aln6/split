@@ -1390,14 +1390,18 @@ body,
 @media (prefers-reduced-motion: reduce) {
   .menu-stage.is-revealed .menu-hero,
   .menu-stage.is-revealed .menu-nav,
-  .cinematic-intro-banner > *,
   .cinematic-intro-vignette,
   .cinematic-defeat-vignette,
-  .cinematic-live-title,
-  .cinematic-live-separator,
-  .cinematic-live-sub,
+  .cinematic-typo-eyebrow,
+  .cinematic-typo-title,
+  .cinematic-typo-rule,
+  .cinematic-typo-sub,
+  .cinematic-exit-wrap,
+  .cinematic-rule-exit,
   .result-backdrop.is-cinematic-reveal {
-    animation: none;
+    animation: none !important;
+    clip-path: none !important;
+    filter: none !important;
   }
 }
 
@@ -1521,9 +1525,19 @@ body,
   transform: translateY(0);
 }
 
-.cinematic-live-result {
+/* Unified Masked-Reveal Cinematic Typography */
+.cinematic-live-layer {
   position: fixed;
-  top: clamp(72px, 16vh, 138px);
+  inset: 0;
+  z-index: 49;
+  pointer-events: none;
+}
+
+.cinematic-typo-stage {
+  --typo-accent: rgba(245, 239, 228, 0.8);
+  --typo-sub-color: rgba(245, 239, 228, 0.86);
+  position: fixed;
+  top: clamp(72px, 16vh, 134px);
   left: 0;
   right: 0;
   z-index: 49;
@@ -1531,70 +1545,206 @@ body,
   flex-direction: column;
   align-items: center;
   justify-content: flex-start;
-  pointer-events: none;
+  gap: clamp(5px, 0.9dvh, 9px);
+  padding-inline: max(20px, var(--safe-left), var(--safe-right));
   text-align: center;
-  padding: 0 max(20px, var(--safe-left), var(--safe-right));
+  pointer-events: none;
 }
 
-.cinematic-live-title {
-  font-family: var(--font-display, 'Barlow Condensed', sans-serif);
-  font-size: clamp(38px, 6.8vw, 76px);
-  font-weight: 800;
-  letter-spacing: 0.1em;
-  line-height: 0.96;
-  color: #f4efe6;
-  text-shadow: 0 2px 14px rgba(16, 13, 10, 0.55);
-  animation: liveResultTitleIn 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+.cinematic-typo-stage.is-variant-split {
+  top: clamp(74px, 17.5vh, 144px);
+  gap: 5px;
 }
 
-.cinematic-live-separator {
-  width: clamp(44px, 6vw, 72px);
-  height: 1px;
-  margin-top: 10px;
-  background: rgba(244, 239, 230, 0.72);
-  animation: liveResultRuleIn 0.5s 0.08s cubic-bezier(0.22, 1, 0.36, 1) both;
+.cinematic-typo-stage.is-tone-win {
+  --typo-accent: #dfb256;
+  --typo-sub-color: rgba(245, 224, 175, 0.92);
 }
 
-.cinematic-live-sub {
-  margin-top: 10px;
-  font-family: var(--font-ui, sans-serif);
-  font-size: clamp(11px, 1.5vw, 16px);
+.cinematic-typo-stage.is-tone-loss {
+  --typo-accent: #c45850;
+  --typo-sub-color: rgba(235, 192, 186, 0.9);
+}
+
+.cinematic-typo-stage.is-tone-neutral {
+  --typo-accent: rgba(245, 239, 228, 0.78);
+  --typo-sub-color: rgba(245, 239, 228, 0.86);
+}
+
+.cinematic-mask-line {
+  overflow: hidden;
+  padding: 4px 18px;
+}
+
+.cinematic-exit-wrap {
+  will-change: transform, opacity, clip-path;
+  animation: typoMaskExit var(--typo-out-dur, 320ms) var(--typo-exit-delay, 2500ms) cubic-bezier(0.7, 0, 0.84, 0) forwards;
+}
+
+.cinematic-typo-eyebrow {
+  padding-inline: 0.2em;
+  font-family: var(--font-ui);
+  font-size: clamp(9px, 1vw, 11px);
   font-weight: 600;
-  letter-spacing: 0.22em;
-  color: #e8963e;
-  text-shadow: 0 2px 10px rgba(16, 13, 10, 0.6);
-  animation: liveResultSubIn 0.5s 0.14s cubic-bezier(0.22, 1, 0.36, 1) both;
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+  color: rgba(245, 239, 228, 0.78);
+  text-shadow: 0 1px 8px rgba(14, 11, 8, 0.36);
+  animation: typoMaskSubEnter calc(var(--typo-in-dur, 360ms) * 0.9) 0ms var(--ease-out-expo) both;
 }
 
-@keyframes liveResultTitleIn {
-  from {
+.cinematic-typo-title {
+  padding-inline: 0.22em;
+  font-family: var(--font-display, 'Barlow Condensed', sans-serif);
+  font-size: clamp(36px, 6vw, 68px);
+  font-weight: 800;
+  font-style: italic;
+  letter-spacing: 0.045em;
+  line-height: 0.96;
+  text-transform: uppercase;
+  color: #f5efe4;
+  text-shadow: 0 2px 10px rgba(14, 11, 8, 0.4);
+  will-change: transform, opacity, filter, clip-path;
+  animation: typoMaskTitleEnter var(--typo-in-dur, 380ms) 0ms var(--ease-out-expo) both;
+}
+
+.is-variant-split .cinematic-typo-title {
+  font-size: clamp(28px, 4.4vw, 48px);
+  letter-spacing: 0.06em;
+}
+
+.is-variant-round .cinematic-typo-title {
+  font-size: clamp(34px, 5.6vw, 64px);
+}
+
+.is-variant-finalRound .cinematic-typo-title {
+  font-size: clamp(40px, 6.6vw, 76px);
+}
+
+.is-variant-roundResult .cinematic-typo-title {
+  font-size: clamp(36px, 6.2vw, 72px);
+}
+
+.is-variant-matchResult .cinematic-typo-title {
+  font-size: clamp(42px, 7.2vw, 84px);
+}
+
+.cinematic-rule-exit {
+  display: flex;
+  justify-content: center;
+  animation: typoRuleExit calc(var(--typo-out-dur, 320ms) * 0.8) var(--typo-exit-delay, 2500ms) cubic-bezier(0.7, 0, 0.84, 0) forwards;
+}
+
+.cinematic-typo-rule {
+  display: block;
+  width: clamp(54px, 8vw, 96px);
+  height: 1.5px;
+  background: var(--typo-accent);
+  transform-origin: center;
+  animation: typoRuleEnter 300ms var(--typo-rule-delay, 100ms) var(--ease-out-expo) both;
+}
+
+.is-variant-split .cinematic-typo-rule {
+  width: clamp(36px, 5vw, 56px);
+  height: 1px;
+}
+
+.is-variant-finalRound .cinematic-typo-rule,
+.is-variant-matchResult .cinematic-typo-rule {
+  width: clamp(68px, 10vw, 118px);
+  height: 2px;
+}
+
+.cinematic-typo-sub {
+  padding-inline: 0.2em;
+  font-family: var(--font-ui);
+  font-size: clamp(10px, 1.25vw, 13px);
+  font-weight: 600;
+  letter-spacing: 0.25em;
+  text-transform: uppercase;
+  color: var(--typo-sub-color);
+  text-shadow: 0 1px 8px rgba(14, 11, 8, 0.42);
+  will-change: transform, opacity, filter, clip-path;
+  animation: typoMaskSubEnter calc(var(--typo-in-dur, 380ms) * 0.92) var(--typo-sub-delay, 180ms) var(--ease-out-expo) both;
+}
+
+.is-variant-matchResult .cinematic-typo-sub {
+  font-size: clamp(11px, 1.4vw, 15px);
+  letter-spacing: 0.27em;
+}
+
+@keyframes typoMaskTitleEnter {
+  0% {
     opacity: 0;
-    transform: translateY(8px) scale(0.96);
+    transform: translate3d(-12px, 108%, 0);
+    filter: blur(3.5px);
+    clip-path: inset(0 0 100% 0);
   }
-  to {
+  58% {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    filter: blur(0.6px);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+    filter: blur(0px);
+    clip-path: inset(0 0 0% 0);
   }
 }
 
-@keyframes liveResultRuleIn {
-  from {
+@keyframes typoMaskSubEnter {
+  0% {
     opacity: 0;
-    transform: scaleX(0.35);
+    transform: translate3d(-6px, 105%, 0);
+    filter: blur(2px);
+    clip-path: inset(0 0 100% 0);
   }
-  to {
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+    filter: blur(0px);
+    clip-path: inset(0 0 0% 0);
+  }
+}
+
+@keyframes typoMaskExit {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+    clip-path: inset(0 0 0% 0);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(8px, -108%, 0);
+    clip-path: inset(0 0 100% 0);
+  }
+}
+
+@keyframes typoRuleEnter {
+  0% {
+    opacity: 0;
+    transform: scaleX(0);
+  }
+  100% {
     opacity: 1;
     transform: scaleX(1);
   }
 }
 
-@keyframes liveResultSubIn {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-  to {
+@keyframes typoRuleExit {
+  0% {
     opacity: 1;
-    transform: translateY(0);
+    transform: scaleX(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scaleX(0);
+  }
+}
+
+@media (max-height: 520px) {
+  .cinematic-typo-stage,
+  .cinematic-typo-stage.is-variant-split {
+    top: clamp(46px, 12dvh, 76px);
   }
 }

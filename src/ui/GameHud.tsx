@@ -4,7 +4,7 @@ import { useGameStore } from '../state/useGameStore';
 import { useAppStore } from '../state/useAppStore';
 import { getValidSplitOptions, PLAYER_HAND_IDS, getOpponent } from '../game/rules';
 import { emitGameEvent } from '../audio/gameEvents';
-import { useCinematicStore } from '../cinematics/cinematicStore';
+import { useCinematicStore, type CinematicTone, type CinematicVariant } from '../cinematics/cinematicStore';
 import { CINEMATIC_TIMING } from '../cinematics/cinematicConfig';
 import { SettingsPanel } from './MenuOverlay';
 
@@ -36,6 +36,111 @@ function PauseIcon() {
       <line x1="9" y1="5" x2="9" y2="19" />
       <line x1="15" y1="5" x2="15" y2="19" />
     </svg>
+  );
+}
+
+interface CinematicTypographyProps {
+  eyebrow?: string;
+  title: string;
+  subtitle?: string;
+  tone: CinematicTone;
+  variant: CinematicVariant;
+  holdDurationMs: number;
+}
+
+function getTypographyTiming(variant: CinematicVariant, holdDurationMs: number) {
+  switch (variant) {
+    case 'split':
+      return {
+        inDur: 220,
+        outDur: 200,
+        ruleDelay: 65,
+        subDelay: 110,
+        exitDelay: Math.max(420, holdDurationMs - 280),
+      };
+    case 'finalRound':
+      return {
+        inDur: 420,
+        outDur: 320,
+        ruleDelay: 125,
+        subDelay: 205,
+        exitDelay: Math.max(980, holdDurationMs - 380),
+      };
+    case 'round':
+      return {
+        inDur: 340,
+        outDur: 280,
+        ruleDelay: 95,
+        subDelay: 165,
+        exitDelay: Math.max(820, holdDurationMs - 340),
+      };
+    case 'matchResult':
+      return {
+        inDur: 440,
+        outDur: 360,
+        ruleDelay: 135,
+        subDelay: 225,
+        exitDelay: Math.max(1350, holdDurationMs - 460),
+      };
+    case 'roundResult':
+    default:
+      return {
+        inDur: 380,
+        outDur: 320,
+        ruleDelay: 115,
+        subDelay: 195,
+        exitDelay: Math.max(760, holdDurationMs - 400),
+      };
+  }
+}
+
+function CinematicTypography({
+  eyebrow,
+  title,
+  subtitle,
+  tone,
+  variant,
+  holdDurationMs,
+}: CinematicTypographyProps) {
+  const t = getTypographyTiming(variant, holdDurationMs);
+  const style = {
+    '--typo-in-dur': `${t.inDur}ms`,
+    '--typo-out-dur': `${t.outDur}ms`,
+    '--typo-rule-delay': `${t.ruleDelay}ms`,
+    '--typo-sub-delay': `${t.subDelay}ms`,
+    '--typo-exit-delay': `${t.exitDelay}ms`,
+  } as CSSProperties;
+
+  return (
+    <div
+      className={`cinematic-typo-stage is-tone-${tone} is-variant-${variant}`}
+      style={style}
+      role="status"
+      aria-live="polite"
+    >
+      {eyebrow && (
+        <div className="cinematic-mask-line is-eyebrow">
+          <div className="cinematic-exit-wrap">
+            <p className="cinematic-typo-eyebrow">{eyebrow}</p>
+          </div>
+        </div>
+      )}
+      <div className="cinematic-mask-line is-title">
+        <div className="cinematic-exit-wrap">
+          <h2 className="cinematic-typo-title">{title}</h2>
+        </div>
+      </div>
+      <div className="cinematic-rule-exit">
+        <span className="cinematic-typo-rule" aria-hidden="true" />
+      </div>
+      {subtitle && (
+        <div className="cinematic-mask-line is-sub">
+          <div className="cinematic-exit-wrap">
+            <p className="cinematic-typo-sub">{subtitle}</p>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -238,19 +343,20 @@ export function GameHud() {
       <div className={`cinematic-letterbox-bottom${letterboxActive ? ' is-active' : ''}`} aria-hidden="true" />
       {defeatMoodActive && <div className="cinematic-defeat-vignette" aria-hidden="true" />}
       {liveResultText && (
-        <div className="cinematic-live-result" role="status" aria-live="polite">
-          <div className="cinematic-live-title">{liveResultText.title}</div>
-          {liveResultText.subtitle && (
-            <>
-              <span className="cinematic-live-separator" aria-hidden="true" />
-              <div className="cinematic-live-sub">{liveResultText.subtitle}</div>
-            </>
-          )}
+        <div className="cinematic-live-layer" key={`live-${liveResultText.variant}-${liveResultText.title}-${liveResultText.subtitle}`}>
+          <CinematicTypography
+            title={liveResultText.title}
+            subtitle={liveResultText.subtitle || undefined}
+            tone={liveResultText.tone}
+            variant={liveResultText.variant}
+            holdDurationMs={liveResultText.holdDurationMs}
+          />
         </div>
       )}
       {introBanner && (
         <div
           className="cinematic-intro-overlay"
+          key={`intro-${introBanner.title}-${introBanner.subtitle}`}
           style={
             {
               '--match-intro-duration': `${
@@ -262,16 +368,18 @@ export function GameHud() {
           }
         >
           <div className="cinematic-intro-vignette" aria-hidden="true" />
-          <div
-            className={`cinematic-intro-banner${introBanner.isFinalRound ? ' is-final-round' : ''}`}
-            role="status"
-            aria-live="polite"
-          >
-            <p className="cinematic-intro-eyebrow">{introBanner.eyebrow}</p>
-            <h2 className="cinematic-intro-title">{introBanner.title}</h2>
-            <span className="cinematic-intro-separator" aria-hidden="true" />
-            <p className="cinematic-intro-subtitle">{introBanner.subtitle}</p>
-          </div>
+          <CinematicTypography
+            eyebrow={introBanner.eyebrow}
+            title={introBanner.title}
+            subtitle={introBanner.subtitle}
+            tone={introBanner.tone ?? 'neutral'}
+            variant={introBanner.isFinalRound ? 'finalRound' : 'round'}
+            holdDurationMs={
+              (introBanner.isFinalRound
+                ? CINEMATIC_TIMING.matchIntro.finalRoundBannerSec
+                : CINEMATIC_TIMING.matchIntro.bannerDurationSec) * 1000
+            }
+          />
         </div>
       )}
       <header
