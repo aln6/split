@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { useSceneStore } from '../state/useSceneStore';
 import { useGameStore } from '../state/useGameStore';
 import { useAppStore } from '../state/useAppStore';
-import { getValidSplitOptions } from '../game/rules';
+import { getValidSplitOptions, PLAYER_HAND_IDS, getOpponent } from '../game/rules';
 import { emitGameEvent } from '../audio/gameEvents';
 import { useCinematicStore } from '../cinematics/cinematicStore';
 import { CINEMATIC_TIMING } from '../cinematics/cinematicConfig';
@@ -43,9 +43,11 @@ export function GameHud() {
   const screen = useAppStore((s) => s.screen);
   const isPaused = useAppStore((s) => s.isPaused);
   const isEnteringMatch = useAppStore((s) => s.isEnteringMatch);
-  const introBannerText = useCinematicStore((s) => s.introBannerText);
-  const resultOverlayVisible = useCinematicStore((s) => s.resultOverlayVisible);
+  const introBanner = useCinematicStore((s) => s.introBanner);
   const defeatMoodActive = useCinematicStore((s) => s.defeatMoodActive);
+  const letterboxActive = useCinematicStore((s) => s.letterboxActive);
+  const liveResultText = useCinematicStore((s) => s.liveResultText);
+  const activeSequence = useCinematicStore((s) => s.activeSequence);
   const [pauseSettingsOpen, setPauseSettingsOpen] = useState(false);
 
   const cameraMode = useSceneStore((s) => s.cameraMode);
@@ -57,7 +59,6 @@ export function GameHud() {
 
   const hands = useGameStore((s) => s.hands);
   const gameMode = useGameStore((s) => s.gameMode);
-  const difficulty = useGameStore((s) => s.difficulty);
   const isAiThinking = useGameStore((s) => s.isAiThinking);
   const currentPlayer = useGameStore((s) => s.currentPlayer);
   const selectedHandId = useGameStore((s) => s.selectedHandId);
@@ -69,7 +70,6 @@ export function GameHud() {
   const scores = useGameStore((s) => s.scores);
   const matchWinner = useGameStore((s) => s.matchWinner);
   const isRoundTransitioning = useGameStore((s) => s.isRoundTransitioning);
-  const roundBannerText = useGameStore((s) => s.roundBannerText);
   const splitFeedbackText = useGameStore((s) => s.splitFeedbackText);
   const turnNumber = useGameStore((s) => s.turnNumber);
   const moveHistory = useGameStore((s) => s.moveHistory);
@@ -159,6 +159,18 @@ export function GameHud() {
         toggleCameraMode();
       } else if (e.key === 'f' || e.key === 'F') {
         void toggleFullscreen();
+      } else if (e.key === '1' || e.key === '2') {
+        if (!isPaused && status === 'playing') {
+          const game = useGameStore.getState();
+          const idx = e.key === '1' ? 0 : 1;
+          const targetPlayer =
+            game.interactionMode === 'targeting' && game.selectedHandId
+              ? getOpponent(game.currentPlayer)
+              : game.currentPlayer;
+          game.clickHand(PLAYER_HAND_IDS[targetPlayer][idx]);
+        }
+      } else if ((e.key === 's' || e.key === 'S') && !isPaused && status === 'playing') {
+        useGameStore.getState().performEqualSplit();
       } else if (e.key === 'Escape') {
         if (pauseSettingsOpen) {
           setPauseSettingsOpen(false);
@@ -222,26 +234,58 @@ export function GameHud() {
 
   return (
     <>
+      <div className={`cinematic-letterbox-top${letterboxActive ? ' is-active' : ''}`} aria-hidden="true" />
+      <div className={`cinematic-letterbox-bottom${letterboxActive ? ' is-active' : ''}`} aria-hidden="true" />
       {defeatMoodActive && <div className="cinematic-defeat-vignette" aria-hidden="true" />}
-      {(introBannerText ?? roundBannerText) && (
+      {liveResultText && (
+        <div className="cinematic-live-result" role="status" aria-live="polite">
+          <div className="cinematic-live-title">{liveResultText.title}</div>
+          {liveResultText.subtitle && (
+            <>
+              <span className="cinematic-live-separator" aria-hidden="true" />
+              <div className="cinematic-live-sub">{liveResultText.subtitle}</div>
+            </>
+          )}
+        </div>
+      )}
+      {introBanner && (
         <div
           className="cinematic-intro-overlay"
-          style={{ '--match-intro-duration': `${CINEMATIC_TIMING.matchIntro.bannerDurationSec}s` } as CSSProperties}
+          style={
+            {
+              '--match-intro-duration': `${
+                introBanner.isFinalRound
+                  ? CINEMATIC_TIMING.matchIntro.finalRoundBannerSec
+                  : CINEMATIC_TIMING.matchIntro.bannerDurationSec
+              }s`,
+            } as CSSProperties
+          }
         >
           <div className="cinematic-intro-vignette" aria-hidden="true" />
-          <div className="cinematic-intro-banner" role="status" aria-live="polite">
-            <p className="cinematic-intro-eyebrow">MATCH START</p>
-            <h2 className="cinematic-intro-title">
-              {gameMode === 'local' ? 'LOCAL TWO PLAYER' : 'VS COMPUTER'}
-            </h2>
+          <div
+            className={`cinematic-intro-banner${introBanner.isFinalRound ? ' is-final-round' : ''}`}
+            role="status"
+            aria-live="polite"
+          >
+            <p className="cinematic-intro-eyebrow">{introBanner.eyebrow}</p>
+            <h2 className="cinematic-intro-title">{introBanner.title}</h2>
             <span className="cinematic-intro-separator" aria-hidden="true" />
-            {gameMode === 'pvc' && (
-              <p className="cinematic-intro-subtitle">{difficulty.toUpperCase()} DIFFICULTY</p>
-            )}
+            <p className="cinematic-intro-subtitle">{introBanner.subtitle}</p>
           </div>
         </div>
       )}
-      <header className={`hud-layer${isSceneReady && !isEnteringMatch ? ' is-ready' : ''}`} aria-label="Game controls">
+      <header
+        className={`hud-layer${
+          isSceneReady &&
+          !isEnteringMatch &&
+          !isRoundTransitioning &&
+          activeSequence === 'none' &&
+          matchWinner === null
+            ? ' is-ready'
+            : ''
+        }`}
+        aria-label="Game controls"
+      >
         <div className="hud-top-row">
           <div className="brand-mark" aria-label="SPLIT">
             <span className="brand-wordmark">SPLIT</span>
@@ -339,7 +383,7 @@ export function GameHud() {
         </div>
       </header>
 
-      {isPaused && status === 'playing' && (
+      {isPaused && status === 'playing' && matchWinner === null && (
         <div className="result-backdrop" role="dialog" aria-modal="true" aria-label="Paused">
           {pauseSettingsOpen ? (
             <SettingsPanel onBack={() => setPauseSettingsOpen(false)} />
@@ -366,31 +410,6 @@ export function GameHud() {
               </div>
             </div>
           )}
-        </div>
-      )}
-
-      {matchWinner !== null && resultOverlayVisible && (
-        <div className="result-backdrop is-cinematic-reveal" role="dialog" aria-modal="true" aria-label="Match result">
-          <div className="result-card">
-            <h2 className="result-title">
-              {gameMode === 'pvc'
-                ? matchWinner === 'player1'
-                  ? 'YOU WON'
-                  : 'YOU LOST'
-                : `${matchWinner === 'player1' ? 'PLAYER 1' : 'PLAYER 2'} WINS`}
-            </h2>
-            <p className="result-subtitle">
-              Final Score: {scores.player1}–{scores.player2} · Best of 3
-            </p>
-            <div className="result-actions">
-              <button type="button" className="result-cta" onClick={restartMatch}>
-                Play Again
-              </button>
-              <button type="button" className="menu-btn-secondary" onClick={exitToMainMenu}>
-                Main Menu
-              </button>
-            </div>
-          </div>
         </div>
       )}
     </>

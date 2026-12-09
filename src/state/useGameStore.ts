@@ -20,6 +20,7 @@ import { handAnimationCoordinator } from '../hands/animationCoordinator';
 import { emitGameEvent } from '../audio/gameEvents';
 import { useAppStore } from './useAppStore';
 import { useCinematicStore } from '../cinematics/cinematicStore';
+import { CINEMATIC_TIMING } from '../cinematics/cinematicConfig';
 
 export type GameMode = 'pvc' | 'local';
 
@@ -83,6 +84,13 @@ function pickRandomStarter(): PlayerId {
   return Math.random() < 0.5 ? 'player1' : 'player2';
 }
 
+export function getStarterSubtitle(starter: PlayerId, mode: GameMode): string {
+  if (mode === 'pvc') {
+    return starter === 'player1' ? 'YOU START FIRST' : 'COMPUTER STARTS FIRST';
+  }
+  return starter === 'player1' ? 'PLAYER 1 STARTS' : 'PLAYER 2 STARTS';
+}
+
 export const useGameStore = create<GameStoreState>((set, get) => {
   const getRulesConfig = () => {
     const s = get();
@@ -92,19 +100,63 @@ export const useGameStore = create<GameStoreState>((set, get) => {
     };
   };
 
-  const handleRoundEnded = (nextState: GameState, token: number) => {
+  const exitToMainMenuInternal = (keepBlackFade = false) => {
+    clearAiTimer();
+    clearRoundTimers();
+    handAnimationCoordinator.cancelAll();
+    useCinematicStore.getState().cancelAllCinematics(keepBlackFade);
+    useAppStore.getState().setPaused(false);
+    useAppStore.getState().setEnteringMatch(false);
+    useAppStore.getState().setScreen('main');
+    const starter = pickRandomStarter();
+    set((state) => ({
+      ...createInitialGameState(starter),
+      gameMode: state.gameMode,
+      difficulty: state.difficulty,
+      isAiThinking: false,
+      lastAiDecision: null,
+      hoveredHandId: null,
+      matchGeneration: state.matchGeneration + 1,
+      roundNumber: 1,
+      scores: { player1: 0, player2: 0 },
+      roundStarter: starter,
+      matchWinner: null,
+      isRoundTransitioning: false,
+      roundBannerText: null,
+      splitFeedbackText: null,
+    }));
+    if (keepBlackFade) {
+      useCinematicStore.getState().fadeFromBlackAfterReturn();
+    }
+  };
+
+  const handleRoundEnded = (nextState: GameState, token: number, fromFinalAttack = false) => {
     const cur = get();
     if (cur.matchGeneration !== token) return;
 
+    const cinematics = useCinematicStore.getState();
+
     if (nextState.status === 'draw') {
+      if (!fromFinalAttack) {
+        const sub =
+          cur.gameMode === 'pvc'
+            ? `YOU ${cur.scores.player1} — ${cur.scores.player2} COMPUTER`
+            : `P1 ${cur.scores.player1} — ${cur.scores.player2} P2`;
+        cinematics.showLiveResult('ROUND DRAW', sub);
+      }
+      cinematics.transitionToRoundOutcome('draw');
+
       set({
         ...nextState,
         isTransitioning: false,
         isRoundTransitioning: true,
-        roundBannerText: 'ROUND DRAW — PLAY AGAIN',
+        roundBannerText: null,
         hoveredHandId: null,
       });
-      const delay = useAppStore.getState().reducedMotion ? 250 : 2000;
+
+      const delay = useAppStore.getState().reducedMotion
+        ? 280
+        : CINEMATIC_TIMING.roundHold.drawSec * 1000;
       roundTransitionTimer = setTimeout(() => {
         roundTransitionTimer = null;
         const latest = get();
@@ -116,7 +168,21 @@ export const useGameStore = create<GameStoreState>((set, get) => {
           splitFeedbackText: null,
           hoveredHandId: null,
         });
-        scheduleComputerTurnIfNeeded();
+        useAppStore.getState().setEnteringMatch(true);
+        handAnimationCoordinator.runMatchIntroEntrance();
+        useCinematicStore.getState().startMatchIntro(
+          {
+            eyebrow: 'ROUND DRAW · REPLAY',
+            title: `ROUND ${latest.roundNumber}`,
+            subtitle: getStarterSubtitle(latest.roundStarter, latest.gameMode),
+          },
+          () => {
+            if (get().matchGeneration !== token) return;
+            useAppStore.getState().setEnteringMatch(false);
+            scheduleComputerTurnIfNeeded();
+          },
+          'roundIntro',
+        );
       }, delay);
       return;
     }
@@ -128,14 +194,26 @@ export const useGameStore = create<GameStoreState>((set, get) => {
       player1: cur.scores.player1 + (roundWinner === 'player1' ? 1 : 0),
       player2: cur.scores.player2 + (roundWinner === 'player2' ? 1 : 0),
     };
+    const wonByP1 = roundWinner === 'player1';
+    const isDefeat = cur.gameMode === 'pvc' && !wonByP1;
 
     if (nextScores[roundWinner] >= 2) {
+      if (!fromFinalAttack) {
+        const title =
+          cur.gameMode === 'pvc'
+            ? wonByP1
+              ? 'MATCH WON'
+              : 'MATCH LOST'
+            : `${wonByP1 ? 'PLAYER 1' : 'PLAYER 2'} WINS`;
+        cinematics.showLiveResult(title, `FINAL SCORE: ${nextScores.player1} — ${nextScores.player2}`);
+      }
+
       set({
         ...nextState,
         scores: nextScores,
         matchWinner: roundWinner,
         isTransitioning: false,
-        isRoundTransitioning: false,
+        isRoundTransitioning: true,
         roundBannerText: null,
         hoveredHandId: null,
       });
@@ -144,56 +222,86 @@ export const useGameStore = create<GameStoreState>((set, get) => {
         winner: roundWinner,
         turnNumber: nextState.turnNumber,
       });
-      const wonByP1 = roundWinner === 'player1';
-      const isDefeat = cur.gameMode === 'pvc' && !wonByP1;
-      useCinematicStore.getState().startResultCinematic(isDefeat ? 'defeat' : 'victory');
-      handAnimationCoordinator.runVictoryGesture(roundWinner);
+      if (!isDefeat) {
+        handAnimationCoordinator.runVictoryGesture(roundWinner);
+      }
+      cinematics.startMatchFinishCinematic(isDefeat ? 'defeat' : 'victory', () => {
+        if (get().matchGeneration !== token) return;
+        exitToMainMenuInternal(true);
+      });
       return;
     }
 
-    const winLabel =
-      cur.gameMode === 'pvc'
-        ? roundWinner === 'player1'
-          ? 'ROUND WON'
-          : 'ROUND LOST'
-        : `${roundWinner === 'player1' ? 'PLAYER 1' : 'PLAYER 2'} WINS ROUND ${cur.roundNumber}`;
+    if (!fromFinalAttack) {
+      const title =
+        cur.gameMode === 'pvc'
+          ? wonByP1
+            ? 'ROUND WON'
+            : 'ROUND LOST'
+          : `${wonByP1 ? 'PLAYER 1' : 'PLAYER 2'} WINS ROUND ${cur.roundNumber}`;
+      const sub =
+        cur.gameMode === 'pvc'
+          ? `YOU ${nextScores.player1} — ${nextScores.player2} COMPUTER`
+          : `P1 ${nextScores.player1} — ${nextScores.player2} P2`;
+      cinematics.showLiveResult(title, sub);
+    }
+
+    cinematics.transitionToRoundOutcome(isDefeat ? 'defeat' : 'victory');
+    if (!isDefeat) {
+      handAnimationCoordinator.runVictoryGesture(roundWinner);
+    }
 
     set({
       ...nextState,
       scores: nextScores,
       isTransitioning: false,
       isRoundTransitioning: true,
-      roundBannerText: winLabel,
+      roundBannerText: null,
       hoveredHandId: null,
     });
 
     const reduced = useAppStore.getState().reducedMotion;
     const nextRoundNum = cur.roundNumber + 1;
     const nextStarter = getOpponent(cur.roundStarter);
-    const nextBanner =
-      nextScores.player1 === 1 && nextScores.player2 === 1
-        ? 'FINAL ROUND'
-        : `ROUND ${nextRoundNum}`;
+    const isFinalRound = nextScores.player1 === 1 && nextScores.player2 === 1;
+    const holdMs = reduced
+      ? 250
+      : (isDefeat ? CINEMATIC_TIMING.roundHold.lossSec : CINEMATIC_TIMING.roundHold.winSec) * 1000;
 
     roundTransitionTimer = setTimeout(() => {
       roundTransitionTimer = null;
-      if (get().matchGeneration !== token) return;
-      set({ roundBannerText: nextBanner });
-      roundTransitionTimer = setTimeout(() => {
-        roundTransitionTimer = null;
-        if (get().matchGeneration !== token) return;
-        set({
-          ...createInitialGameState(nextStarter),
-          roundNumber: nextRoundNum,
-          roundStarter: nextStarter,
-          isRoundTransitioning: false,
-          roundBannerText: null,
-          splitFeedbackText: null,
-          hoveredHandId: null,
-        });
-        scheduleComputerTurnIfNeeded();
-      }, reduced ? 150 : 1000);
-    }, reduced ? 150 : 1150);
+      const latest = get();
+      if (latest.matchGeneration !== token) return;
+      set({
+        ...createInitialGameState(nextStarter),
+        roundNumber: nextRoundNum,
+        roundStarter: nextStarter,
+        isRoundTransitioning: false,
+        roundBannerText: null,
+        splitFeedbackText: null,
+        hoveredHandId: null,
+      });
+      useAppStore.getState().setEnteringMatch(true);
+      handAnimationCoordinator.runMatchIntroEntrance();
+      useCinematicStore.getState().startMatchIntro(
+        {
+          eyebrow: isFinalRound
+            ? `DECIDING ROUND · ${nextScores.player1} — ${nextScores.player2}`
+            : latest.gameMode === 'pvc'
+              ? `YOU ${nextScores.player1} — ${nextScores.player2} COMPUTER`
+              : `P1 ${nextScores.player1} — ${nextScores.player2} P2`,
+          title: isFinalRound ? 'FINAL ROUND' : `ROUND ${nextRoundNum}`,
+          subtitle: getStarterSubtitle(nextStarter, latest.gameMode),
+          isFinalRound,
+        },
+        () => {
+          if (get().matchGeneration !== token) return;
+          useAppStore.getState().setEnteringMatch(false);
+          scheduleComputerTurnIfNeeded();
+        },
+        'roundIntro',
+      );
+    }, holdMs);
   };
 
   const executeAttackMove = (attackerId: HandId, targetId: HandId) => {
@@ -222,6 +330,12 @@ export const useGameStore = create<GameStoreState>((set, get) => {
     const token = state.matchGeneration;
     const actingPlayer = state.currentPlayer;
     const nextTargetCount = nextState.hands[targetId].fingerCount;
+    const isFinalAttack = nextState.status !== 'playing';
+    const slowScale = isFinalAttack && !useAppStore.getState().reducedMotion ? 0.25 : 1;
+
+    if (isFinalAttack) {
+      useCinematicStore.getState().startFinalAttackCinematic(attackerId, targetId);
+    }
 
     set({
       selectedHandId: null,
@@ -241,6 +355,7 @@ export const useGameStore = create<GameStoreState>((set, get) => {
     handAnimationCoordinator.runAttackSequence({
       attackerId,
       targetId,
+      timeScale: slowScale,
       onContact: () => {
         if (get().matchGeneration !== token) return;
         set({ hands: nextState.hands });
@@ -260,6 +375,38 @@ export const useGameStore = create<GameStoreState>((set, get) => {
             owner: clicked.owner,
           });
         }
+        if (isFinalAttack) {
+          const cur = get();
+          useCinematicStore.getState().triggerImpactShake();
+          if (nextState.status === 'draw') {
+            const p1 = cur.scores.player1;
+            const p2 = cur.scores.player2;
+            const sub = cur.gameMode === 'pvc' ? `YOU ${p1} — ${p2} COMPUTER` : `P1 ${p1} — ${p2} P2`;
+            useCinematicStore.getState().showLiveResult('ROUND DRAW', sub);
+          } else if (nextState.winner) {
+            const rw = nextState.winner;
+            const p1 = cur.scores.player1 + (rw === 'player1' ? 1 : 0);
+            const p2 = cur.scores.player2 + (rw === 'player2' ? 1 : 0);
+            const isMatchEnd = (rw === 'player1' ? p1 : p2) >= 2;
+            const title = isMatchEnd
+              ? cur.gameMode === 'pvc'
+                ? rw === 'player1'
+                  ? 'MATCH WON'
+                  : 'MATCH LOST'
+                : `${rw === 'player1' ? 'PLAYER 1' : 'PLAYER 2'} WINS`
+              : cur.gameMode === 'pvc'
+                ? rw === 'player1'
+                  ? 'ROUND WON'
+                  : 'ROUND LOST'
+                : `${rw === 'player1' ? 'PLAYER 1' : 'PLAYER 2'} WINS ROUND ${cur.roundNumber}`;
+            const sub = isMatchEnd
+              ? `FINAL SCORE: ${p1} — ${p2}`
+              : cur.gameMode === 'pvc'
+                ? `YOU ${p1} — ${p2} COMPUTER`
+                : `P1 ${p1} — ${p2} P2`;
+            useCinematicStore.getState().showLiveResult(title, sub);
+          }
+        }
       },
       onDeskContact: () => {
         if (get().matchGeneration !== token) return;
@@ -277,7 +424,7 @@ export const useGameStore = create<GameStoreState>((set, get) => {
           turnNumber: nextState.turnNumber,
         });
         if (nextState.status !== 'playing') {
-          handleRoundEnded(nextState, token);
+          handleRoundEnded(nextState, token, isFinalAttack);
           return;
         }
         scheduleComputerTurnIfNeeded();
@@ -318,15 +465,19 @@ export const useGameStore = create<GameStoreState>((set, get) => {
     });
 
     emitGameEvent('splitStarted', { player: actingPlayer, left, right });
-    useCinematicStore.getState().triggerSplitFocus(actingPlayer);
+    useCinematicStore.getState().startSplitCinematic(actingPlayer);
+    const splitScale = useAppStore.getState().reducedMotion ? 1 : 0.42;
 
     handAnimationCoordinator.runSplitSequence({
       leftId,
       rightId,
       seat,
+      timeScale: splitScale,
       onRedistribute: () => {
         if (get().matchGeneration !== token) return;
         set({ hands: nextState.hands });
+        useCinematicStore.getState().triggerImpactShake();
+        useCinematicStore.getState().showLiveResult('SPLIT', '');
         emitGameEvent('splitPalmContact', { player: actingPlayer, left, right });
         emitGameEvent('fingerTransition', {
           handId: leftId,
@@ -359,6 +510,7 @@ export const useGameStore = create<GameStoreState>((set, get) => {
       },
       onComplete: () => {
         if (get().matchGeneration !== token) return;
+        useCinematicStore.getState().endSplitCinematic();
         const curMode = get().gameMode;
         const extraTurn = getRulesConfig().splitGrantsExtraTurn;
         const feedback = extraTurn
@@ -393,7 +545,7 @@ export const useGameStore = create<GameStoreState>((set, get) => {
           turnNumber: nextState.turnNumber,
         });
         if (nextState.status !== 'playing') {
-          handleRoundEnded(nextState, token);
+          handleRoundEnded(nextState, token, false);
           return;
         }
         scheduleComputerTurnIfNeeded();
@@ -557,7 +709,15 @@ export const useGameStore = create<GameStoreState>((set, get) => {
       const state = get();
       const app = useAppStore.getState();
       if (app.screen !== 'playing' || app.isPaused || app.isEnteringMatch) return;
-      if (state.status !== 'playing' || state.isTransitioning || state.isAiThinking) return;
+      if (
+        state.status !== 'playing' ||
+        state.isTransitioning ||
+        state.isRoundTransitioning ||
+        state.matchWinner !== null ||
+        state.isAiThinking
+      ) {
+        return;
+      }
       if (state.gameMode === 'pvc' && state.currentPlayer === 'player2') return;
 
       const clicked = state.hands[id];
@@ -592,7 +752,15 @@ export const useGameStore = create<GameStoreState>((set, get) => {
       const state = get();
       const app = useAppStore.getState();
       if (app.screen !== 'playing' || app.isPaused || app.isEnteringMatch) return;
-      if (state.status !== 'playing' || state.isTransitioning || state.isAiThinking) return;
+      if (
+        state.status !== 'playing' ||
+        state.isTransitioning ||
+        state.isRoundTransitioning ||
+        state.matchWinner !== null ||
+        state.isAiThinking
+      ) {
+        return;
+      }
       if (state.gameMode === 'pvc' && state.currentPlayer === 'player2') return;
 
       const [option] = getValidSplitOptions(state);
@@ -607,24 +775,46 @@ export const useGameStore = create<GameStoreState>((set, get) => {
       handAnimationCoordinator.cancelAll();
       useCinematicStore.getState().cancelAllCinematics();
       useAppStore.getState().setPaused(false);
+      useAppStore.getState().setEnteringMatch(true);
       const starter = pickRandomStarter();
-      set((state) => ({
-        ...createInitialGameState(starter),
-        gameMode: state.gameMode,
-        difficulty: state.difficulty,
-        isAiThinking: false,
-        lastAiDecision: null,
-        hoveredHandId: null,
-        matchGeneration: state.matchGeneration + 1,
-        roundNumber: 1,
-        scores: { player1: 0, player2: 0 },
-        roundStarter: starter,
-        matchWinner: null,
-        isRoundTransitioning: false,
-        roundBannerText: null,
-        splitFeedbackText: null,
-      }));
-      scheduleComputerTurnIfNeeded();
+      let newToken = 0;
+      let mode: GameMode = 'pvc';
+      let diff: Difficulty = 'medium';
+      set((state) => {
+        newToken = state.matchGeneration + 1;
+        mode = state.gameMode;
+        diff = state.difficulty;
+        return {
+          ...createInitialGameState(starter),
+          gameMode: state.gameMode,
+          difficulty: state.difficulty,
+          isAiThinking: false,
+          lastAiDecision: null,
+          hoveredHandId: null,
+          matchGeneration: newToken,
+          roundNumber: 1,
+          scores: { player1: 0, player2: 0 },
+          roundStarter: starter,
+          matchWinner: null,
+          isRoundTransitioning: false,
+          roundBannerText: null,
+          splitFeedbackText: null,
+        };
+      });
+      handAnimationCoordinator.runMatchIntroEntrance();
+      useCinematicStore.getState().startMatchIntro(
+        {
+          eyebrow: mode === 'pvc' ? `VS COMPUTER · ${diff.toUpperCase()}` : 'LOCAL TWO PLAYER',
+          title: 'ROUND 1',
+          subtitle: getStarterSubtitle(starter, mode),
+        },
+        () => {
+          if (get().matchGeneration !== newToken) return;
+          useAppStore.getState().setEnteringMatch(false);
+          scheduleComputerTurnIfNeeded();
+        },
+        'roundIntro',
+      );
     },
 
     pauseMatch: () => {
@@ -639,30 +829,7 @@ export const useGameStore = create<GameStoreState>((set, get) => {
     },
 
     exitToMainMenu: () => {
-      clearAiTimer();
-      clearRoundTimers();
-      handAnimationCoordinator.cancelAll();
-      useCinematicStore.getState().cancelAllCinematics();
-      useAppStore.getState().setPaused(false);
-      useAppStore.getState().setEnteringMatch(false);
-      useAppStore.getState().setScreen('main');
-      const starter = pickRandomStarter();
-      set((state) => ({
-        ...createInitialGameState(starter),
-        gameMode: state.gameMode,
-        difficulty: state.difficulty,
-        isAiThinking: false,
-        lastAiDecision: null,
-        hoveredHandId: null,
-        matchGeneration: state.matchGeneration + 1,
-        roundNumber: 1,
-        scores: { player1: 0, player2: 0 },
-        roundStarter: starter,
-        matchWinner: null,
-        isRoundTransitioning: false,
-        roundBannerText: null,
-        splitFeedbackText: null,
-      }));
+      exitToMainMenuInternal(false);
     },
   };
 });

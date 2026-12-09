@@ -1,14 +1,27 @@
 export const CINEMATIC_TIMING = {
   opening: {
-    fadeFromBlackSec: 1.0,
-    totalSec: 5.6,
+    fadeFromBlackSec: 1.1,
+    totalSec: 5.8,
   },
   matchIntro: {
-    totalSec: 2.2,
-    bannerDurationSec: 1.6,
+    totalSec: 2.15,
+    finalRoundTotalSec: 2.45,
+    bannerDurationSec: 1.75,
+    finalRoundBannerSec: 2.05,
   },
   split: {
     focusHoldSec: 0.9,
+  },
+  roundHold: {
+    winSec: 1.35,
+    lossSec: 1.45,
+    drawSec: 1.35,
+  },
+  matchEnd: {
+    victoryHoldSec: 2.6,
+    defeatHoldSec: 2.75,
+    fadeToBlackSec: 0.85,
+    fadeFromBlackSec: 0.65,
   },
   victory: {
     holdFinalPoseSec: 0.45,

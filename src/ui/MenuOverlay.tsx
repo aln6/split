@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useAppStore, GraphicsQuality } from '../state/useAppStore';
-import { useGameStore } from '../state/useGameStore';
+import { useGameStore, getStarterSubtitle } from '../state/useGameStore';
 import { useSceneStore, CameraMode } from '../state/useSceneStore';
 import { emitGameEvent } from '../audio/gameEvents';
 import { isHapticsSupported } from '../haptics/haptics';
@@ -299,7 +299,6 @@ export function MenuOverlay() {
   const storedDifficulty = useGameStore((s) => s.difficulty);
   const [pickedDifficulty, setPickedDifficulty] = useState<Difficulty>(storedDifficulty);
   const activeSequence = useCinematicStore((s) => s.activeSequence);
-  const openingFadeOpacity = useCinematicStore((s) => s.openingFadeOpacity);
   const menuRevealed = useCinematicStore((s) => s.menuRevealed);
   const startOpeningIfNeeded = useCinematicStore((s) => s.startOpeningIfNeeded);
   const skipOpening = useCinematicStore((s) => s.skipOpening);
@@ -336,23 +335,24 @@ export function MenuOverlay() {
     setEnteringMatch(true);
     setScreen('playing');
 
+    const starter = useGameStore.getState().roundStarter;
     handAnimationCoordinator.runMatchIntroEntrance();
-    startMatchIntro('BEST OF 3 — ROUND 1', () => {
-      setEnteringMatch(false);
-      useGameStore.getState().scheduleComputerTurnIfNeeded();
-    });
+    startMatchIntro(
+      {
+        eyebrow: mode === 'pvc' ? `VS COMPUTER · ${diff.toUpperCase()}` : 'LOCAL TWO PLAYER',
+        title: 'ROUND 1',
+        subtitle: getStarterSubtitle(starter, mode),
+      },
+      () => {
+        setEnteringMatch(false);
+        useGameStore.getState().scheduleComputerTurnIfNeeded();
+      },
+      'matchIntro',
+    );
   };
 
   return (
     <div className={`menu-backdrop${isSceneReady ? ' is-ready' : ''}`}>
-      {openingFadeOpacity > 0.01 && (
-        <div
-          className="cinematic-black-fade"
-          style={{ opacity: openingFadeOpacity }}
-          aria-hidden="true"
-        />
-      )}
-
       {activeSequence === 'opening' ? (
         <button
           type="button"

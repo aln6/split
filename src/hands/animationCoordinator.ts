@@ -76,6 +76,7 @@ class HandAnimationCoordinator {
   runAttackSequence(params: {
     attackerId: HandId;
     targetId: HandId;
+    timeScale?: number;
     onContact: () => void;
     onDeskContact?: () => void;
     onComplete: () => void;
@@ -144,6 +145,9 @@ class HandAnimationCoordinator {
         params.onComplete();
       },
     });
+    if (params.timeScale && params.timeScale !== 1) {
+      tl.timeScale(params.timeScale);
+    }
     this.activeTimeline = tl;
 
     // 1. Prepare: slight anticipation lift & pull-back
@@ -229,6 +233,7 @@ class HandAnimationCoordinator {
     leftId: HandId;
     rightId: HandId;
     seat: 'near' | 'far';
+    timeScale?: number;
     onRedistribute: () => void;
     onDeskContact?: () => void;
     onComplete: () => void;
@@ -271,6 +276,9 @@ class HandAnimationCoordinator {
         params.onComplete();
       },
     });
+    if (params.timeScale && params.timeScale !== 1) {
+      tl.timeScale(params.timeScale);
+    }
     this.activeTimeline = tl;
 
     // Stage 1 — Preparation: subtle lift and wrist extension while preserving current poses

@@ -5,10 +5,17 @@ import gsap from 'gsap';
 import { CameraAnchorId, CameraMode, useSceneStore } from '../../state/useSceneStore';
 import { useAppStore } from '../../state/useAppStore';
 import { useGameStore } from '../../state/useGameStore';
-import { useCinematicStore, CinematicSequence } from '../../cinematics/cinematicStore';
+import { useCinematicStore, CinematicSequence, FinalAttackFocus } from '../../cinematics/cinematicStore';
 import { CINEMATIC_TIMING } from '../../cinematics/cinematicConfig';
-import { DESK_DIMENSIONS } from '../../game/types';
+import { DESK_DIMENSIONS, FUTURE_HAND_ANCHORS } from '../../game/types';
 import { audioManager } from '../../audio/audioManager';
+
+const ANCHOR_POS_MAP = {
+  'player-left': FUTURE_HAND_ANCHORS[0].position,
+  'player-right': FUTURE_HAND_ANCHORS[1].position,
+  'opponent-left': FUTURE_HAND_ANCHORS[2].position,
+  'opponent-right': FUTURE_HAND_ANCHORS[3].position,
+} as const;
 
 export interface CameraPose {
   position: [number, number, number];
@@ -87,35 +94,53 @@ function getPoseForState(
   isMenu: boolean,
   activeSequence: CinematicSequence,
   splitFocusPlayer: 'player1' | 'player2' | null,
+  finalAttackFocus: FinalAttackFocus | null,
+  isFinalRoundIntro: boolean,
   winner: 'player1' | 'player2' | null,
   mode: CameraMode,
   aspect: number,
 ): CameraPose {
   const isPortrait = aspect < 1;
 
-  if (activeSequence === 'matchIntro') {
+  if (activeSequence === 'finalAttack' && finalAttackFocus) {
+    const aPos = ANCHOR_POS_MAP[finalAttackFocus.attackerId];
+    const tPos = ANCHOR_POS_MAP[finalAttackFocus.targetId];
+    const mx = (aPos[0] + tPos[0]) * 0.5;
+    const mz = (aPos[2] + tPos[2]) * 0.5;
+    const sideSign = mx >= 0 ? 1 : -1;
     return {
-      position: [0.22, 1.24, 0.96],
-      target: [0, DESK_DIMENSIONS.topY + 0.02, -0.05],
+      position: [mx + sideSign * 0.34, DESK_DIMENSIONS.topY + 0.31, mz + (isPortrait ? 0.52 : 0.41)],
+      target: [mx, DESK_DIMENSIONS.topY + 0.04, mz],
       up: [0, 1, 0],
-      fov: isPortrait ? 56 : 44,
+      fov: isPortrait ? 44 : 34,
     };
   }
 
-  if (activeSequence === 'split' && splitFocusPlayer && mode === 'seated') {
+  if (activeSequence === 'matchIntro' || activeSequence === 'roundIntro') {
+    return {
+      position: isPortrait
+        ? [-0.14, DESK_DIMENSIONS.topY + (isFinalRoundIntro ? 0.38 : 0.44), 1.12]
+        : [-0.18, DESK_DIMENSIONS.topY + (isFinalRoundIntro ? 0.31 : 0.36), 0.68],
+      target: [0, DESK_DIMENSIONS.topY + 0.04, -0.02],
+      up: [0, 1, 0],
+      fov: isPortrait ? (isFinalRoundIntro ? 54 : 58) : (isFinalRoundIntro ? 36 : 41),
+    };
+  }
+
+  if (activeSequence === 'split' && splitFocusPlayer) {
     const zSign = splitFocusPlayer === 'player1' ? 1 : -1;
     return {
-      position: [0, 1.26, zSign * 0.84],
-      target: [0, DESK_DIMENSIONS.topY + 0.04, zSign * 0.14],
+      position: [0.34 * zSign, DESK_DIMENSIONS.topY + 0.33, (isPortrait ? 0.72 : 0.54) * zSign],
+      target: [0, DESK_DIMENSIONS.topY + 0.055, 0.21 * zSign],
       up: [0, 1, 0],
-      fov: isPortrait ? 52 : 38,
+      fov: isPortrait ? 46 : 36,
     };
   }
 
   if (activeSequence === 'victory') {
     const zSign = winner === 'player2' ? -1 : 1;
     return {
-      position: [0.22 * zSign, 1.08, 0.72 * zSign],
+      position: [0.24 * zSign, 1.06, (isPortrait ? 0.94 : 0.72) * zSign],
       target: [0, DESK_DIMENSIONS.topY + 0.04, 0.14 * zSign],
       up: [0, 1, 0],
       fov: isPortrait ? 48 : 38,
@@ -124,8 +149,8 @@ function getPoseForState(
 
   if (activeSequence === 'defeat') {
     return {
-      position: [0.32, 1.44, 1.42],
-      target: [0, DESK_DIMENSIONS.topY + 0.02, -0.18],
+      position: [0.34, 1.46, isPortrait ? 1.62 : 1.44],
+      target: [0, DESK_DIMENSIONS.topY + 0.02, -0.16],
       up: [0, 1, 0],
       fov: isPortrait ? 56 : 48,
     };
@@ -133,7 +158,7 @@ function getPoseForState(
 
   if (activeSequence === 'draw') {
     return {
-      position: [0.42, 1.34, 1.18],
+      position: [0.42, 1.34, isPortrait ? 1.4 : 1.16],
       target: [0, DESK_DIMENSIONS.topY + 0.02, 0],
       up: [0, 1, 0],
       fov: isPortrait ? 54 : 46,
@@ -191,6 +216,8 @@ export function CameraRig() {
   const winner = useGameStore((s) => s.winner);
   const activeSequence = useCinematicStore((s) => s.activeSequence);
   const splitFocusPlayer = useCinematicStore((s) => s.splitFocusPlayer);
+  const finalAttackFocus = useCinematicStore((s) => s.finalAttackFocus);
+  const isFinalRoundIntro = useCinematicStore((s) => s.isFinalRoundIntro);
   const reducedMotion = useAppStore((s) => s.reducedMotion);
 
   const isMenu = screen !== 'playing';
@@ -200,6 +227,8 @@ export function CameraRig() {
     isMenu,
     activeSequence,
     splitFocusPlayer,
+    finalAttackFocus,
+    isFinalRoundIntro,
     winner,
     cameraMode,
     aspect,
@@ -240,30 +269,42 @@ export function CameraRig() {
     gsap.killTweensOf(rigState.current);
 
     if (activeSequence === 'opening' && !reducedMotion) {
-      const menuPose = getPoseForState(true, 'none', null, null, cameraMode, aspect);
-      // Start at wide back-right establishing shot
-      rigState.current.px = 2.65;
-      rigState.current.py = 1.98;
-      rigState.current.pz = 3.15;
-      rigState.current.tx = -0.45;
-      rigState.current.ty = 1.32;
-      rigState.current.tz = -2.1;
+      const menuPose = getPoseForState(true, 'none', null, null, false, null, cameraMode, aspect);
+      const isPortrait = aspect < 1;
+      // Wide Kerala window-lit classroom establishing shot
+      rigState.current.px = -1.85;
+      rigState.current.py = 1.56;
+      rigState.current.pz = 1.25;
+      rigState.current.tx = 0.75;
+      rigState.current.ty = 1.48;
+      rigState.current.tz = -2.2;
       rigState.current.ux = 0;
       rigState.current.uy = 1;
       rigState.current.uz = 0;
-      rigState.current.fov = aspect < 1 ? 60 : 52;
+      rigState.current.fov = isPortrait ? 58 : 50;
 
       const tl = gsap.timeline();
       tl.to(rigState.current, {
         px: 1.85,
-        py: 1.56,
-        pz: 1.95,
-        tx: -0.75,
-        ty: 1.48,
-        tz: -2.4,
-        fov: aspect < 1 ? 58 : 49,
-        duration: CINEMATIC_TIMING.opening.totalSec * 0.55,
+        py: 1.46,
+        pz: 0.25,
+        tx: -0.35,
+        ty: 1.62,
+        tz: -3.8,
+        fov: isPortrait ? 56 : 46,
+        duration: CINEMATIC_TIMING.opening.totalSec * 0.42,
         ease: 'sine.inOut',
+      });
+      tl.to(rigState.current, {
+        px: 0.82,
+        py: 1.18,
+        pz: 1.22,
+        tx: -0.05,
+        ty: 0.94,
+        tz: -0.15,
+        fov: isPortrait ? 56 : 43,
+        duration: CINEMATIC_TIMING.opening.totalSec * 0.30,
+        ease: 'power1.inOut',
       });
       tl.to(rigState.current, {
         px: menuPose.position[0],
@@ -273,7 +314,7 @@ export function CameraRig() {
         ty: menuPose.target[1],
         tz: menuPose.target[2],
         fov: menuPose.fov,
-        duration: CINEMATIC_TIMING.opening.totalSec * 0.45,
+        duration: CINEMATIC_TIMING.opening.totalSec * 0.28,
         ease: 'power2.out',
       });
       return () => {
@@ -285,6 +326,8 @@ export function CameraRig() {
       isMenu,
       activeSequence,
       splitFocusPlayer,
+      finalAttackFocus,
+      isFinalRoundIntro,
       winner,
       cameraMode,
       aspect,
@@ -307,13 +350,162 @@ export function CameraRig() {
       return;
     }
 
-    const duration = reducedMotion
-      ? 0.01
-      : activeSequence === 'split'
-        ? 0.42
-        : activeSequence === 'victory' || activeSequence === 'defeat' || activeSequence === 'draw'
-          ? 1.45
-          : 0.95;
+    if ((activeSequence === 'matchIntro' || activeSequence === 'roundIntro') && !reducedMotion) {
+      const isPortrait = aspect < 1;
+      const startX = isPortrait ? 0.38 : 0.56;
+      const startY = DESK_DIMENSIONS.topY + (isFinalRoundIntro ? 0.34 : 0.38);
+      const startZ = isPortrait ? 1.18 : 0.46;
+      const tl = gsap.timeline();
+      tl.to(rigState.current, {
+        px: startX,
+        py: startY,
+        pz: startZ,
+        tx: 0,
+        ty: DESK_DIMENSIONS.topY + 0.04,
+        tz: -0.02,
+        ux: 0,
+        uy: 1,
+        uz: 0,
+        fov: isPortrait ? 56 : isFinalRoundIntro ? 35 : 39,
+        duration: 0.45,
+        ease: 'power2.out',
+      });
+      tl.to(rigState.current, {
+        px: targetPose.position[0],
+        py: targetPose.position[1],
+        pz: targetPose.position[2],
+        tx: targetPose.target[0],
+        ty: targetPose.target[1],
+        tz: targetPose.target[2],
+        fov: targetPose.fov,
+        duration: isFinalRoundIntro ? 1.85 : 1.55,
+        ease: 'sine.inOut',
+      });
+      return () => {
+        tl.kill();
+      };
+    }
+
+    if (activeSequence === 'split' && splitFocusPlayer && !reducedMotion) {
+      const zSign = splitFocusPlayer === 'player1' ? 1 : -1;
+      const isPortrait = aspect < 1;
+      const tl = gsap.timeline();
+      tl.to(rigState.current, {
+        px: targetPose.position[0],
+        py: targetPose.position[1],
+        pz: targetPose.position[2],
+        tx: targetPose.target[0],
+        ty: targetPose.target[1],
+        tz: targetPose.target[2],
+        ux: 0,
+        uy: 1,
+        uz: 0,
+        fov: targetPose.fov,
+        duration: 0.42,
+        ease: 'power3.out',
+      });
+      tl.to(rigState.current, {
+        px: 0.20 * zSign,
+        py: DESK_DIMENSIONS.topY + 0.32,
+        pz: (isPortrait ? 0.66 : 0.48) * zSign,
+        fov: isPortrait ? 44 : 34,
+        duration: 1.55,
+        ease: 'sine.inOut',
+      });
+      return () => {
+        tl.kill();
+      };
+    }
+
+    if (activeSequence === 'finalAttack' && finalAttackFocus && !reducedMotion) {
+      const aPos = ANCHOR_POS_MAP[finalAttackFocus.attackerId];
+      const tPos = ANCHOR_POS_MAP[finalAttackFocus.targetId];
+      const mx = (aPos[0] + tPos[0]) * 0.5;
+      const mz = (aPos[2] + tPos[2]) * 0.5;
+      const sideSign = mx >= 0 ? 1 : -1;
+      const isPortrait = aspect < 1;
+      const tl = gsap.timeline();
+      tl.to(rigState.current, {
+        px: targetPose.position[0],
+        py: targetPose.position[1],
+        pz: targetPose.position[2],
+        tx: targetPose.target[0],
+        ty: targetPose.target[1],
+        tz: targetPose.target[2],
+        ux: 0,
+        uy: 1,
+        uz: 0,
+        fov: targetPose.fov,
+        duration: 0.72,
+        ease: 'power3.out',
+      });
+      tl.to(rigState.current, {
+        px: mx + sideSign * 0.27,
+        py: DESK_DIMENSIONS.topY + 0.26,
+        pz: mz + (isPortrait ? 0.42 : 0.33),
+        fov: isPortrait ? 41 : 31,
+        duration: 2.8,
+        ease: 'sine.out',
+      });
+      return () => {
+        tl.kill();
+      };
+    }
+
+    if ((activeSequence === 'victory' || activeSequence === 'defeat' || activeSequence === 'draw') && !reducedMotion) {
+      const zSign = winner === 'player2' ? -1 : 1;
+      const isPortrait = aspect < 1;
+      const tl = gsap.timeline();
+      tl.to(rigState.current, {
+        px: targetPose.position[0],
+        py: targetPose.position[1],
+        pz: targetPose.position[2],
+        tx: targetPose.target[0],
+        ty: targetPose.target[1],
+        tz: targetPose.target[2],
+        ux: targetPose.up[0],
+        uy: targetPose.up[1],
+        uz: targetPose.up[2],
+        fov: targetPose.fov,
+        duration: 0.95,
+        ease: 'power2.out',
+      });
+      if (activeSequence === 'victory') {
+        tl.to(rigState.current, {
+          px: -0.18 * zSign,
+          py: 1.18,
+          pz: (isPortrait ? 1.02 : 0.82) * zSign,
+          fov: isPortrait ? 50 : 40,
+          duration: 2.4,
+          ease: 'sine.inOut',
+        });
+      } else if (activeSequence === 'defeat') {
+        tl.to(rigState.current, {
+          px: 0.42,
+          py: 1.54,
+          pz: isPortrait ? 1.82 : 1.64,
+          tx: 0,
+          ty: DESK_DIMENSIONS.topY + 0.01,
+          tz: -0.22,
+          fov: isPortrait ? 58 : 50,
+          duration: 2.5,
+          ease: 'sine.out',
+        });
+      } else {
+        tl.to(rigState.current, {
+          px: -0.34,
+          py: 1.38,
+          pz: isPortrait ? 1.44 : 1.18,
+          duration: 1.6,
+          ease: 'sine.inOut',
+        });
+      }
+      return () => {
+        tl.kill();
+      };
+    }
+
+    const duration = reducedMotion ? 0.01 : 0.85;
 
     gsap.to(rigState.current, {
       px: targetPose.position[0],
@@ -329,21 +521,24 @@ export function CameraRig() {
       duration,
       ease: 'power3.inOut',
     });
-  }, [isMenu, activeSequence, splitFocusPlayer, winner, cameraMode, aspect, reducedMotion]);
+  }, [isMenu, activeSequence, splitFocusPlayer, finalAttackFocus?.attackerId, finalAttackFocus?.targetId, isFinalRoundIntro, winner, cameraMode, aspect, reducedMotion]);
 
   useFrame((state, delta) => {
     const s = rigState.current;
     const driftX = isMenu && !reducedMotion ? Math.sin(state.clock.elapsedTime * 0.25) * 0.09 : 0;
     const driftY = isMenu && !reducedMotion ? Math.cos(state.clock.elapsedTime * 0.2) * 0.03 : 0;
+    const shakeAmt = finalAttackFocus?.impactShake ?? 0;
+    const shakeX = shakeAmt > 0 ? Math.sin(state.clock.elapsedTime * 58) * 0.008 * shakeAmt : 0;
+    const shakeY = shakeAmt > 0 ? Math.cos(state.clock.elapsedTime * 64) * 0.006 * shakeAmt : 0;
 
-    const parallaxScale = !isMenu && cameraMode === 'seated' && !reducedMotion ? 0.03 : 0;
+    const parallaxScale = !isMenu && cameraMode === 'seated' && !reducedMotion && activeSequence === 'none' ? 0.03 : 0;
     const targetPx = THREE.MathUtils.clamp(
-      s.px + driftX + pointerOffset.current.x * parallaxScale,
+      s.px + driftX + shakeX + pointerOffset.current.x * parallaxScale,
       -3.1,
       3.8,
     );
     const targetPy = THREE.MathUtils.clamp(
-      s.py + driftY - pointerOffset.current.y * parallaxScale * 0.5,
+      s.py + driftY + shakeY - pointerOffset.current.y * parallaxScale * 0.5,
       0.95,
       3.45,
     );

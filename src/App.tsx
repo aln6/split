@@ -4,6 +4,8 @@ import { GameHud } from './ui/GameHud';
 import { MenuOverlay } from './ui/MenuOverlay';
 import { LoadingScreen } from './ui/LoadingScreen';
 import { useAppStore } from './state/useAppStore';
+import { useGameStore } from './state/useGameStore';
+import { useCinematicStore } from './cinematics/cinematicStore';
 import { initAudioBridge } from './audio/audioBridge';
 import { initHapticBridge } from './haptics/hapticBridge';
 
@@ -22,6 +24,16 @@ const HandDevPanel = lazy(() =>
 
 export function App() {
   const screen = useAppStore((s) => s.screen);
+  const isEnteringMatch = useAppStore((s) => s.isEnteringMatch);
+  const isRoundTransitioning = useGameStore((s) => s.isRoundTransitioning);
+  const activeSequence = useCinematicStore((s) => s.activeSequence);
+  const openingFadeOpacity = useCinematicStore((s) => s.openingFadeOpacity);
+  const showDevPanel =
+    import.meta.env.DEV &&
+    screen === 'playing' &&
+    activeSequence === 'none' &&
+    !isEnteringMatch &&
+    !isRoundTransitioning;
   const previewParam =
     import.meta.env.DEV && typeof window !== 'undefined'
       ? new URLSearchParams(window.location.search).get('preview')
@@ -69,10 +81,17 @@ export function App() {
       <SplitScene />
       <MenuOverlay />
       <GameHud />
-      {import.meta.env.DEV && screen === 'playing' && (
+      {showDevPanel && (
         <Suspense fallback={null}>
           <HandDevPanel />
         </Suspense>
+      )}
+      {openingFadeOpacity > 0.005 && (
+        <div
+          className="cinematic-black-fade"
+          style={{ opacity: openingFadeOpacity }}
+          aria-hidden="true"
+        />
       )}
       <LoadingScreen />
     </>

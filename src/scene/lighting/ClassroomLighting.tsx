@@ -1,6 +1,10 @@
+import { useRef } from 'react';
+import * as THREE from 'three';
+import { useFrame } from '@react-three/fiber';
 import { ContactShadows, Environment } from '@react-three/drei';
 import { DESK_DIMENSIONS } from '../../game/types';
 import { useAppStore } from '../../state/useAppStore';
+import { useCinematicStore } from '../../cinematics/cinematicStore';
 
 interface ClassroomLightingProps {
   isMobile: boolean;
@@ -8,6 +12,33 @@ interface ClassroomLightingProps {
 
 export function ClassroomLighting({ isMobile }: ClassroomLightingProps) {
   const graphicsQuality = useAppStore((s) => s.graphicsQuality);
+  const hemiRef = useRef<THREE.HemisphereLight>(null);
+  const sunRef = useRef<THREE.DirectionalLight>(null);
+
+  useFrame((_, delta) => {
+    const seq = useCinematicStore.getState().activeSequence;
+    const defeatMood = useCinematicStore.getState().defeatMoodActive;
+    const targetHemi =
+      defeatMood || seq === 'defeat'
+        ? 0.42
+        : seq === 'finalAttack' || seq === 'split'
+          ? 0.52
+          : 0.65;
+    const targetSun =
+      defeatMood || seq === 'defeat'
+        ? 2.45
+        : seq === 'finalAttack' || seq === 'split' || seq === 'victory'
+          ? 3.35
+          : 3.1;
+
+    const k = 1 - Math.exp(-4.5 * Math.min(delta, 0.05));
+    if (hemiRef.current) {
+      hemiRef.current.intensity = THREE.MathUtils.lerp(hemiRef.current.intensity, targetHemi, k);
+    }
+    if (sunRef.current) {
+      sunRef.current.intensity = THREE.MathUtils.lerp(sunRef.current.intensity, targetSun, k);
+    }
+  });
 
   const shadowMapSize =
     graphicsQuality === 'low'
@@ -18,9 +49,10 @@ export function ClassroomLighting({ isMobile }: ClassroomLightingProps) {
 
   return (
     <>
-      <hemisphereLight args={['#dce8f5', '#8f7254', 0.65]} />
+      <hemisphereLight ref={hemiRef} args={['#dce8f5', '#8f7254', 0.65]} />
 
       <directionalLight
+        ref={sunRef}
         position={[-9.2, 4.6, 2.2]}
         intensity={3.1}
         color="#ffd89e"
