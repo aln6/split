@@ -9,10 +9,10 @@ import { handAnimationCoordinator } from '../hands/animationCoordinator';
 import logoImg from '../logo.png';
 import type { Difficulty } from '../game/ai';
 
-const DIFFICULTIES: readonly { id: Difficulty; title: string; desc: string }[] = [
-  { id: 'easy', title: 'Easy', desc: 'A casual classroom challenge.' },
-  { id: 'medium', title: 'Medium', desc: 'Think before you move.' },
-  { id: 'hard', title: 'Hard', desc: 'Every move matters.' },
+const DIFFICULTIES: readonly { id: Difficulty; title: string; desc: string; rule: string }[] = [
+  { id: 'easy', title: 'Easy', desc: 'A forgiving opponent.', rule: 'SPLIT grants an extra turn.' },
+  { id: 'medium', title: 'Medium', desc: 'A smarter, tactical opponent.', rule: 'SPLIT grants an extra turn.' },
+  { id: 'hard', title: 'Hard', desc: 'Advanced strategy. Every move matters.', rule: 'SPLIT ends your turn. No extra moves.' },
 ];
 
 export function SettingsPanel({ onBack }: { onBack: () => void }) {
@@ -336,13 +336,10 @@ export function MenuOverlay() {
     setEnteringMatch(true);
     setScreen('playing');
 
-    const banner =
-      mode === 'pvc'
-        ? `VS COMPUTER · ${diff.toUpperCase()}`
-        : 'LOCAL TWO PLAYER';
     handAnimationCoordinator.runMatchIntroEntrance();
-    startMatchIntro(banner, () => {
+    startMatchIntro('BEST OF 3 — ROUND 1', () => {
       setEnteringMatch(false);
+      useGameStore.getState().scheduleComputerTurnIfNeeded();
     });
   };
 
@@ -420,7 +417,7 @@ export function MenuOverlay() {
               onClick={() => launchMatch('local', pickedDifficulty)}
             >
               <span className="mode-item-title">Local Two Player</span>
-              <span className="mode-item-desc">Pass and play with a friend on this device.</span>
+              <span className="mode-item-desc">Best of 3 · Pass and play. Classic turns: SPLIT ends your turn.</span>
             </button>
           </div>
           <div className="menu-actions-row">
@@ -434,6 +431,9 @@ export function MenuOverlay() {
       {screen === 'difficulty' && (
         <main className="menu-panel" aria-label="Difficulty selection">
           <h2 className="menu-heading">DIFFICULTY</h2>
+          <p className="bo3-subtitle">
+            <strong>BEST OF 3</strong> · Win two rounds to win the match.
+          </p>
           <div className="mode-list">
             {DIFFICULTIES.map((d) => (
               <button
@@ -444,10 +444,16 @@ export function MenuOverlay() {
                 aria-pressed={pickedDifficulty === d.id}
               >
                 <span className="mode-item-title">{d.title}</span>
-                <span className="mode-item-desc">{d.desc}</span>
+                <span className="mode-item-desc">
+                  {d.desc}{' '}
+                  <span className={d.id === 'hard' ? 'split-rule-hard' : 'split-rule-note'}>
+                    {d.rule}
+                  </span>
+                </span>
               </button>
             ))}
           </div>
+          <p className="bo3-equal-note">SPLIT rules apply equally to both players.</p>
           <div className="menu-actions-row">
             <button type="button" className="menu-btn-secondary" onClick={() => setScreen('mode')}>
               Back

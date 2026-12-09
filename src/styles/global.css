@@ -1420,3 +1420,64 @@ body,
     width: clamp(180px, 56vw, 270px);
   }
 }
+
+/* Best-of-3 Scoreboard & Difficulty Rule Notes */
+.bo3-subtitle {
+  margin: -6px 0 12px;
+  font-size: 13px;
+  color: rgba(244, 239, 230, 0.8);
+}
+
+.bo3-equal-note {
+  margin: 10px 0 4px;
+  font-size: 12px;
+  color: rgba(244, 239, 230, 0.62);
+  text-align: center;
+}
+
+.split-rule-note {
+  color: rgba(244, 239, 230, 0.78);
+}
+
+.split-rule-hard {
+  color: #f08c54;
+  font-weight: 600;
+}
+
+.hud-center-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.scoreboard-pill {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 14px;
+  border-radius: 999px;
+  background: rgba(16, 13, 10, 0.74);
+  border: 1px solid rgba(244, 239, 230, 0.16);
+  color: #f4efe6;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  backdrop-filter: blur(8px);
+}
+
+.scoreboard-round {
+  opacity: 0.72;
+}
+
+.scoreboard-score strong {
+  color: #e8963e;
+  font-weight: 700;
+}
+
+@media (max-width: 768px) {
+  .scoreboard-pill {
+    gap: 7px;
+    padding: 3px 10px;
+    font-size: 10px;
+  }
+}

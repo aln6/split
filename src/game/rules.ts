@@ -82,7 +82,7 @@ export function serializePosition(
   return `${hands['player-left'].fingerCount},${hands['player-right'].fingerCount}|${hands['opponent-left'].fingerCount},${hands['opponent-right'].fingerCount}|${currentPlayer}`;
 }
 
-export function createInitialGameState(): GameState {
+export function createInitialGameState(startingPlayer: PlayerId = 'player1'): GameState {
   const hands: Record<HandId, HandState> = {
     'player-left': {
       id: 'player-left',
@@ -114,11 +114,11 @@ export function createInitialGameState(): GameState {
     },
   };
 
-  const initialKey = serializePosition(hands, 'player1');
+  const initialKey = serializePosition(hands, startingPlayer);
 
   return {
     hands,
-    currentPlayer: 'player1',
+    currentPlayer: startingPlayer,
     selectedHandId: null,
     targetHandId: null,
     interactionMode: 'idle',
@@ -269,7 +269,7 @@ export function checkMatchResult(
 export function applyMove(
   state: GameState,
   move: GameMove,
-  config: GameRulesConfig = DEFAULT_RULES_CONFIG,
+  config: GameRulesConfig & { splitGrantsExtraTurn?: boolean } = DEFAULT_RULES_CONFIG,
 ): GameState | null {
   if (state.status !== 'playing') return null;
   if (move.player !== state.currentPlayer) return null;
@@ -297,7 +297,10 @@ export function applyMove(
     nextHands[rightId].fingerCount = move.right;
   }
 
-  const nextPlayer = getOpponent(state.currentPlayer);
+  const nextPlayer =
+    move.type === 'split' && config.splitGrantsExtraTurn
+      ? state.currentPlayer
+      : getOpponent(state.currentPlayer);
   const posKey = serializePosition(nextHands, nextPlayer);
   const nextPositionCounts = {
     ...state.positionCounts,

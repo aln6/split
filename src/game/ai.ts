@@ -290,10 +290,13 @@ function selectMediumMove(
     let anyRep = false;
 
     for (const m of legal) {
-      const next = applyMove(node, m);
+      const next = applyMove(node, m, MEDIUM_RULES);
       if (!next) continue;
-      const child = negamax(next, depth - 1, -beta, -alpha, ply + 1);
-      const val = -child.score;
+      const sameTurn = next.currentPlayer === node.currentPlayer;
+      const child = sameTurn
+        ? negamax(next, depth - 1, alpha, beta, ply + 1)
+        : negamax(next, depth - 1, -beta, -alpha, ply + 1);
+      const val = sameTurn ? child.score : -child.score;
       if (child.repSensitive) anyRep = true;
       if (val > best) best = val;
       if (val > alpha) alpha = val;
@@ -312,8 +315,10 @@ function selectMediumMove(
   const analyzed: CandidateMoveAnalysis[] = [];
   let cycleDetected = false;
 
+  const MEDIUM_RULES = { ...DEFAULT_RULES_CONFIG, splitGrantsExtraTurn: true };
+
   for (const move of ordered) {
-    const next = applyMove(state, move);
+    const next = applyMove(state, move, MEDIUM_RULES);
     if (!next) continue;
 
     const nextKey = serializePosition(next.hands, next.currentPlayer);
@@ -451,8 +456,10 @@ function selectHardMove(
   const candidates: HardCandidateInternal[] = [];
   let cycleDetected = rootReps >= 2;
 
+  const MEDIUM_RULES = { ...DEFAULT_RULES_CONFIG, splitGrantsExtraTurn: true };
+
   for (const move of ordered) {
-    const next = applyMove(state, move);
+    const next = applyMove(state, move, MEDIUM_RULES);
     if (!next) continue;
 
     const nextKey = serializePosition(next.hands, next.currentPlayer);

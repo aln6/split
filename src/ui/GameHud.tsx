@@ -65,6 +65,12 @@ export function GameHud() {
   const interactionMode = useGameStore((s) => s.interactionMode);
   const status = useGameStore((s) => s.status);
   const winner = useGameStore((s) => s.winner);
+  const roundNumber = useGameStore((s) => s.roundNumber);
+  const scores = useGameStore((s) => s.scores);
+  const matchWinner = useGameStore((s) => s.matchWinner);
+  const isRoundTransitioning = useGameStore((s) => s.isRoundTransitioning);
+  const roundBannerText = useGameStore((s) => s.roundBannerText);
+  const splitFeedbackText = useGameStore((s) => s.splitFeedbackText);
   const turnNumber = useGameStore((s) => s.turnNumber);
   const moveHistory = useGameStore((s) => s.moveHistory);
   const positionCounts = useGameStore((s) => s.positionCounts);
@@ -111,6 +117,7 @@ export function GameHud() {
     screen === 'playing' &&
     !isPaused &&
     !isEnteringMatch &&
+    !isRoundTransitioning &&
     isHumanTurn &&
     status === 'playing' &&
     !isTransitioning &&
@@ -216,7 +223,7 @@ export function GameHud() {
   return (
     <>
       {defeatMoodActive && <div className="cinematic-defeat-vignette" aria-hidden="true" />}
-      {introBannerText && (
+      {(introBannerText ?? roundBannerText) && (
         <div
           className="cinematic-intro-overlay"
           style={{ '--match-intro-duration': `${CINEMATIC_TIMING.matchIntro.bannerDurationSec}s` } as CSSProperties}
@@ -241,15 +248,26 @@ export function GameHud() {
             <span className="brand-dot" aria-hidden="true" />
           </div>
 
-          <div className="turn-pill" role="status" aria-live="polite">
-            <span className={`turn-dot ${currentPlayer}`} aria-hidden="true" />
-            <span className="turn-player">{turnText}</span>
-            {subHint && (
-              <>
-                <span className="turn-sep" aria-hidden="true">·</span>
-                <span className="turn-instruction">{subHint}</span>
-              </>
-            )}
+          <div className="hud-center-stack">
+            <div className="scoreboard-pill" aria-label="Match score">
+              <span className="scoreboard-round">ROUND {roundNumber} · BEST OF 3</span>
+              <span className="scoreboard-score">
+                {gameMode === 'pvc' ? 'YOU' : 'P1'}{' '}
+                <strong>{scores.player1}</strong> — <strong>{scores.player2}</strong>{' '}
+                {gameMode === 'pvc' ? 'COMPUTER' : 'P2'}
+              </span>
+            </div>
+
+            <div className="turn-pill" role="status" aria-live="polite">
+              <span className={`turn-dot ${currentPlayer}`} aria-hidden="true" />
+              <span className="turn-player">{splitFeedbackText ?? turnText}</span>
+              {!splitFeedbackText && subHint && (
+                <>
+                  <span className="turn-sep" aria-hidden="true">·</span>
+                  <span className="turn-instruction">{subHint}</span>
+                </>
+              )}
+            </div>
           </div>
 
           <div className="hud-top-actions">
@@ -351,22 +369,18 @@ export function GameHud() {
         </div>
       )}
 
-      {status !== 'playing' && resultOverlayVisible && (
+      {matchWinner !== null && resultOverlayVisible && (
         <div className="result-backdrop is-cinematic-reveal" role="dialog" aria-modal="true" aria-label="Match result">
           <div className="result-card">
             <h2 className="result-title">
-              {status === 'won'
-                ? gameMode === 'pvc'
-                  ? winner === 'player1'
-                    ? 'YOU WON'
-                    : 'YOU LOST'
-                  : `${winner === 'player1' ? 'PLAYER 1' : 'PLAYER 2'} WINS`
-                : 'DRAW'}
+              {gameMode === 'pvc'
+                ? matchWinner === 'player1'
+                  ? 'YOU WON'
+                  : 'YOU LOST'
+                : `${matchWinner === 'player1' ? 'PLAYER 1' : 'PLAYER 2'} WINS`}
             </h2>
             <p className="result-subtitle">
-              {status === 'won'
-                ? `Completed in ${turnNumber} turns.`
-                : `Position repeated 3 times (Turn ${turnNumber}).`}
+              Final Score: {scores.player1}–{scores.player2} · Best of 3
             </p>
             <div className="result-actions">
               <button type="button" className="result-cta" onClick={restartMatch}>
