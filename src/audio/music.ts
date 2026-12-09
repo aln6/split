@@ -26,14 +26,14 @@ class BackgroundMusicEngine {
     if (!audioManager.getIsUnlocked()) return;
     this.isRunning = true;
     this.mode = initialMode;
-    void this.activateTrack(initialMode);
+    // void this.activateTrack(initialMode);
   }
 
   setMode(nextMode: MusicMode) {
     if (this.mode === nextMode) return;
     this.mode = nextMode;
     if (!this.isRunning || !audioManager.getIsUnlocked()) return;
-    void this.activateTrack(nextMode);
+    // void this.activateTrack(nextMode);
   }
 
   private async activateTrack(targetMode: MusicMode) {
