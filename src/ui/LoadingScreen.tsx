@@ -1,4 +1,5 @@
 import { useSceneStore } from '../state/useSceneStore';
+import logoImg from '../logo.png';
 
 export function LoadingScreen() {
   const isSceneReady = useSceneStore((s) => s.isSceneReady);
@@ -11,7 +12,7 @@ export function LoadingScreen() {
       aria-live="polite"
       aria-hidden={isSceneReady}
     >
-      <div className="loading-wordmark">SPLIT</div>
+      <img src={logoImg} alt="SPLIT" className="loading-logo" decoding="async" />
       <div className="loading-track">
         <div
           className="loading-bar"

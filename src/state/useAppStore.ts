@@ -20,6 +20,7 @@ interface PersistedSettings {
   sfxVolume: number;
   musicVolume: number;
   muted: boolean;
+  hapticsEnabled: boolean;
 }
 
 const SETTINGS_KEY = 'split-settings-v1';
@@ -44,6 +45,7 @@ function loadSettings(): PersistedSettings {
     sfxVolume: 0.9,
     musicVolume: 0.55,
     muted: false,
+    hapticsEnabled: true,
   };
 
   try {
@@ -66,6 +68,8 @@ function loadSettings(): PersistedSettings {
       sfxVolume: clamp01(parsed.sfxVolume, fallback.sfxVolume),
       musicVolume: clamp01(parsed.musicVolume, fallback.musicVolume),
       muted: typeof parsed.muted === 'boolean' ? parsed.muted : false,
+      hapticsEnabled:
+        typeof parsed.hapticsEnabled === 'boolean' ? parsed.hapticsEnabled : true,
     };
   } catch {
     return fallback;
@@ -99,6 +103,7 @@ interface AppState extends PersistedSettings {
   setSfxVolume: (volume: number) => void;
   setMusicVolume: (volume: number) => void;
   setMuted: (muted: boolean) => void;
+  setHapticsEnabled: (enabled: boolean) => void;
 }
 
 const initialSettings = loadSettings();
@@ -113,6 +118,7 @@ function persistFromState(s: AppState) {
     sfxVolume: s.sfxVolume,
     musicVolume: s.musicVolume,
     muted: s.muted,
+    hapticsEnabled: s.hapticsEnabled,
   });
 }
 
@@ -178,6 +184,11 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   setMuted: (muted) => {
     set({ muted });
+    persistFromState(get());
+  },
+
+  setHapticsEnabled: (hapticsEnabled) => {
+    set({ hapticsEnabled });
     persistFromState(get());
   },
 }));

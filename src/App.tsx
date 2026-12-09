@@ -5,6 +5,7 @@ import { MenuOverlay } from './ui/MenuOverlay';
 import { LoadingScreen } from './ui/LoadingScreen';
 import { useAppStore } from './state/useAppStore';
 import { initAudioBridge } from './audio/audioBridge';
+import { initHapticBridge } from './haptics/hapticBridge';
 
 const SingleHandPreview = lazy(() =>
   import('./hands/SingleHandPreview').then((m) => ({ default: m.SingleHandPreview })),
@@ -31,7 +32,12 @@ export function App() {
 
   useEffect(() => {
     if (isHandPreview || isHandV2Preview || isClassroomV2Preview) return;
-    return initAudioBridge();
+    const unsubAudio = initAudioBridge();
+    const unsubHaptics = initHapticBridge();
+    return () => {
+      unsubAudio();
+      unsubHaptics();
+    };
   }, [isHandPreview, isHandV2Preview, isClassroomV2Preview]);
 
   if (isClassroomV2Preview) {

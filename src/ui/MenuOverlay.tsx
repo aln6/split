@@ -3,8 +3,10 @@ import { useAppStore, GraphicsQuality } from '../state/useAppStore';
 import { useGameStore } from '../state/useGameStore';
 import { useSceneStore, CameraMode } from '../state/useSceneStore';
 import { emitGameEvent } from '../audio/gameEvents';
+import { isHapticsSupported } from '../haptics/haptics';
 import { useCinematicStore } from '../cinematics/cinematicStore';
 import { handAnimationCoordinator } from '../hands/animationCoordinator';
+import logoImg from '../logo.png';
 import type { Difficulty } from '../game/ai';
 
 const DIFFICULTIES: readonly { id: Difficulty; title: string; desc: string }[] = [
@@ -22,6 +24,7 @@ export function SettingsPanel({ onBack }: { onBack: () => void }) {
   const sfxVolume = useAppStore((s) => s.sfxVolume);
   const musicVolume = useAppStore((s) => s.musicVolume);
   const muted = useAppStore((s) => s.muted);
+  const hapticsEnabled = useAppStore((s) => s.hapticsEnabled);
 
   const setDefaultCamera = useAppStore((s) => s.setDefaultCamera);
   const setGraphicsQuality = useAppStore((s) => s.setGraphicsQuality);
@@ -31,6 +34,8 @@ export function SettingsPanel({ onBack }: { onBack: () => void }) {
   const setSfxVolume = useAppStore((s) => s.setSfxVolume);
   const setMusicVolume = useAppStore((s) => s.setMusicVolume);
   const setMuted = useAppStore((s) => s.setMuted);
+  const setHapticsEnabled = useAppStore((s) => s.setHapticsEnabled);
+  const hapticsSupported = isHapticsSupported();
 
   const setCameraMode = useSceneStore((s) => s.setCameraMode);
   const isFullscreen = useSceneStore((s) => s.isFullscreen);
@@ -93,6 +98,21 @@ export function SettingsPanel({ onBack }: { onBack: () => void }) {
               </button>
             ))}
           </div>
+        </div>
+
+        <div className="settings-row">
+          <span className="settings-label">Haptic Feedback</span>
+          <button
+            type="button"
+            className={`seg-btn${hapticsEnabled && hapticsSupported ? ' is-active' : ''}`}
+            disabled={!hapticsSupported}
+            onClick={() => {
+              emitGameEvent('uiClick', { kind: 'toggle' });
+              setHapticsEnabled(!hapticsEnabled);
+            }}
+          >
+            {!hapticsSupported ? 'Unsupported' : hapticsEnabled ? 'On' : 'Off'}
+          </button>
         </div>
 
         <div className="settings-row">
@@ -351,9 +371,7 @@ export function MenuOverlay() {
       {screen === 'main' && activeSequence !== 'opening' && (
         <main className={`menu-stage${menuRevealed ? ' is-revealed' : ''}`}>
           <div className="menu-hero">
-            <h1 className="menu-title">
-              SPLIT<span className="menu-title-dot" aria-hidden="true" />
-            </h1>
+            <img src={logoImg} alt="SPLIT" className="menu-logo" decoding="async" />
             <p className="menu-tagline">Two hands. One winner.</p>
             <p className="menu-sub">The game we grew up playing.</p>
           </div>

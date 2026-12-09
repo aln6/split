@@ -1389,3 +1389,34 @@ body,
     animation: none;
   }
 }
+
+/* SPLIT Image Logo (Loading Screen & Main Menu) */
+.loading-logo {
+  display: block;
+  width: clamp(180px, 28vw, 300px);
+  height: auto;
+  object-fit: contain;
+  margin: 0 auto 18px;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.menu-logo {
+  display: block;
+  width: clamp(210px, 30vw, 360px);
+  height: auto;
+  object-fit: contain;
+  margin: 0 0 8px;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+@media (max-width: 768px) {
+  .loading-logo {
+    width: clamp(160px, 52vw, 240px);
+  }
+
+  .menu-logo {
+    width: clamp(180px, 56vw, 270px);
+  }
+}
