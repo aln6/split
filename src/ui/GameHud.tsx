@@ -1,0 +1,369 @@
+import { useEffect, useMemo, useState } from 'react';
+import { useSceneStore } from '../state/useSceneStore';
+import { useGameStore } from '../state/useGameStore';
+import { useAppStore } from '../state/useAppStore';
+import { getValidSplitOptions } from '../game/rules';
+import { emitGameEvent } from '../audio/gameEvents';
+import { useCinematicStore } from '../cinematics/cinematicStore';
+import { SettingsPanel } from './MenuOverlay';
+
+function FullscreenEnterIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M8 3H5a2 2 0 0 0-2 2v3" />
+      <path d="M21 8V5a2 2 0 0 0-2-2h-3" />
+      <path d="M3 16v3a2 2 0 0 0 2 2h3" />
+      <path d="M16 21h3a2 2 0 0 0 2-2v-3" />
+    </svg>
+  );
+}
+
+function FullscreenExitIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M4 14h6v6" />
+      <path d="M20 10h-6V4" />
+      <path d="M14 10l7-7" />
+      <path d="M3 21l7-7" />
+    </svg>
+  );
+}
+
+function PauseIcon() {
+  return (
+    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+      <line x1="9" y1="5" x2="9" y2="19" />
+      <line x1="15" y1="5" x2="15" y2="19" />
+    </svg>
+  );
+}
+
+export function GameHud() {
+  const screen = useAppStore((s) => s.screen);
+  const isPaused = useAppStore((s) => s.isPaused);
+  const isEnteringMatch = useAppStore((s) => s.isEnteringMatch);
+  const introBannerText = useCinematicStore((s) => s.introBannerText);
+  const resultOverlayVisible = useCinematicStore((s) => s.resultOverlayVisible);
+  const defeatMoodActive = useCinematicStore((s) => s.defeatMoodActive);
+  const [pauseSettingsOpen, setPauseSettingsOpen] = useState(false);
+
+  const cameraMode = useSceneStore((s) => s.cameraMode);
+  const setCameraMode = useSceneStore((s) => s.setCameraMode);
+  const toggleCameraMode = useSceneStore((s) => s.toggleCameraMode);
+  const isSceneReady = useSceneStore((s) => s.isSceneReady);
+  const isFullscreen = useSceneStore((s) => s.isFullscreen);
+  const setIsFullscreen = useSceneStore((s) => s.setIsFullscreen);
+
+  const hands = useGameStore((s) => s.hands);
+  const gameMode = useGameStore((s) => s.gameMode);
+  const isAiThinking = useGameStore((s) => s.isAiThinking);
+  const currentPlayer = useGameStore((s) => s.currentPlayer);
+  const selectedHandId = useGameStore((s) => s.selectedHandId);
+  const targetHandId = useGameStore((s) => s.targetHandId);
+  const interactionMode = useGameStore((s) => s.interactionMode);
+  const status = useGameStore((s) => s.status);
+  const winner = useGameStore((s) => s.winner);
+  const turnNumber = useGameStore((s) => s.turnNumber);
+  const moveHistory = useGameStore((s) => s.moveHistory);
+  const positionCounts = useGameStore((s) => s.positionCounts);
+  const isTransitioning = useGameStore((s) => s.isTransitioning);
+
+  const performEqualSplit = useGameStore((s) => s.performEqualSplit);
+  const restartMatch = useGameStore((s) => s.restartMatch);
+  const pauseMatch = useGameStore((s) => s.pauseMatch);
+  const resumeMatch = useGameStore((s) => s.resumeMatch);
+  const exitToMainMenu = useGameStore((s) => s.exitToMainMenu);
+
+  const splitOptions = useMemo(
+    () =>
+      getValidSplitOptions({
+        hands,
+        currentPlayer,
+        selectedHandId,
+        targetHandId,
+        interactionMode,
+        status,
+        winner,
+        turnNumber,
+        moveHistory,
+        positionCounts,
+        isTransitioning,
+      }),
+    [
+      hands,
+      currentPlayer,
+      selectedHandId,
+      targetHandId,
+      interactionMode,
+      status,
+      winner,
+      turnNumber,
+      moveHistory,
+      positionCounts,
+      isTransitioning,
+    ],
+  );
+
+  const isHumanTurn = gameMode === 'local' || currentPlayer === 'player1';
+  const canSplit =
+    screen === 'playing' &&
+    !isPaused &&
+    !isEnteringMatch &&
+    isHumanTurn &&
+    status === 'playing' &&
+    !isTransitioning &&
+    !isAiThinking &&
+    splitOptions.length > 0;
+
+  const toggleFullscreen = async () => {
+    try {
+      if (!document.fullscreenElement) {
+        await document.documentElement.requestFullscreen();
+      } else {
+        await document.exitFullscreen();
+      }
+    } catch {
+      // Blocked by browser policy
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      useGameStore.getState().cancelPendingAi();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (screen !== 'playing') {
+      setPauseSettingsOpen(false);
+    }
+  }, [screen]);
+
+  useEffect(() => {
+    const onFullscreenChange = () => {
+      setIsFullscreen(Boolean(document.fullscreenElement));
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (screen !== 'playing') return;
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if (e.key === 'v' || e.key === 'V') {
+        toggleCameraMode();
+      } else if (e.key === 'f' || e.key === 'F') {
+        void toggleFullscreen();
+      } else if (e.key === 'Escape') {
+        if (pauseSettingsOpen) {
+          setPauseSettingsOpen(false);
+        } else if (isPaused) {
+          resumeMatch();
+        } else if (interactionMode === 'targeting') {
+          useGameStore.getState().clearSelection();
+        } else if (status === 'playing') {
+          pauseMatch();
+        }
+      }
+    };
+
+    document.addEventListener('fullscreenchange', onFullscreenChange);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('fullscreenchange', onFullscreenChange);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [
+    screen,
+    isPaused,
+    pauseSettingsOpen,
+    interactionMode,
+    status,
+    setIsFullscreen,
+    toggleCameraMode,
+    pauseMatch,
+    resumeMatch,
+  ]);
+
+  if (screen !== 'playing') return null;
+
+  const turnText =
+    status === 'won'
+      ? gameMode === 'pvc'
+        ? winner === 'player1'
+          ? 'You win.'
+          : 'You lose.'
+        : `${winner === 'player1' ? 'Player 1' : 'Player 2'} wins.`
+      : status === 'draw'
+        ? 'Draw.'
+        : gameMode === 'pvc'
+          ? currentPlayer === 'player1'
+            ? "Your turn."
+            : "Opponent's turn."
+          : currentPlayer === 'player1'
+            ? "Player 1's turn."
+            : "Player 2's turn.";
+
+  const subHint =
+    status === 'playing' && !isPaused
+      ? gameMode === 'pvc' && currentPlayer === 'player2'
+        ? isAiThinking
+          ? 'Thinking'
+          : 'Moving'
+        : interactionMode === 'targeting'
+          ? 'Tap opponent hand'
+          : 'Select your hand'
+      : '';
+
+  return (
+    <>
+      {defeatMoodActive && <div className="cinematic-defeat-vignette" aria-hidden="true" />}
+      {introBannerText && (
+        <div className="cinematic-intro-banner" role="status" aria-live="polite">
+          <span>{introBannerText}</span>
+        </div>
+      )}
+      <header className={`hud-layer${isSceneReady && !isEnteringMatch ? ' is-ready' : ''}`} aria-label="Game controls">
+        <div className="hud-top-row">
+          <div className="brand-mark" aria-label="SPLIT">
+            <span className="brand-wordmark">SPLIT</span>
+            <span className="brand-dot" aria-hidden="true" />
+          </div>
+
+          <div className="turn-pill" role="status" aria-live="polite">
+            <span className={`turn-dot ${currentPlayer}`} aria-hidden="true" />
+            <span className="turn-player">{turnText}</span>
+            {subHint && (
+              <>
+                <span className="turn-sep" aria-hidden="true">·</span>
+                <span className="turn-instruction">{subHint}</span>
+              </>
+            )}
+          </div>
+
+          <div className="hud-top-actions">
+            <button
+              type="button"
+              className="hud-btn hud-btn-icon"
+              onClick={() => {
+                emitGameEvent('uiClick', { kind: 'secondary' });
+                pauseMatch();
+              }}
+              aria-label="Pause game"
+              title="Pause (Esc)"
+            >
+              <PauseIcon />
+            </button>
+            <button
+              type="button"
+              className="hud-btn hud-btn-icon"
+              onClick={() => {
+                emitGameEvent('uiClick', { kind: 'toggle' });
+                void toggleFullscreen();
+              }}
+              aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
+              title={isFullscreen ? 'Exit fullscreen (F)' : 'Enter fullscreen (F)'}
+            >
+              {isFullscreen ? <FullscreenExitIcon /> : <FullscreenEnterIcon />}
+            </button>
+          </div>
+        </div>
+
+        <div className="hud-bottom-row">
+          <div className="hud-bottom-controls">
+            <button
+              type="button"
+              className="hud-btn hud-split-btn"
+              onClick={performEqualSplit}
+              disabled={!canSplit}
+              aria-label="Split fingers equally between your hands"
+            >
+              Split
+            </button>
+
+            <nav className="hud-pill" aria-label="Camera perspective">
+              <button
+                type="button"
+                className={`hud-btn${cameraMode === 'seated' ? ' is-active' : ''}`}
+                onClick={() => {
+                  emitGameEvent('uiClick', { kind: 'toggle' });
+                  setCameraMode('seated');
+                }}
+                aria-pressed={cameraMode === 'seated'}
+              >
+                <span>Seated</span>
+              </button>
+              <button
+                type="button"
+                className={`hud-btn${cameraMode === 'topDown' ? ' is-active' : ''}`}
+                onClick={() => {
+                  emitGameEvent('uiClick', { kind: 'toggle' });
+                  setCameraMode('topDown');
+                }}
+                aria-pressed={cameraMode === 'topDown'}
+              >
+                <span>Top View</span>
+                <span className="hud-kbd" aria-hidden="true">V</span>
+              </button>
+            </nav>
+          </div>
+        </div>
+      </header>
+
+      {isPaused && status === 'playing' && (
+        <div className="result-backdrop" role="dialog" aria-modal="true" aria-label="Paused">
+          {pauseSettingsOpen ? (
+            <SettingsPanel onBack={() => setPauseSettingsOpen(false)} />
+          ) : (
+            <div className="pause-card">
+              <h2 className="result-title">PAUSED</h2>
+              <div className="pause-actions">
+                <button type="button" className="menu-btn-primary" onClick={resumeMatch}>
+                  Resume
+                </button>
+                <button type="button" className="menu-btn-secondary" onClick={restartMatch}>
+                  Restart Match
+                </button>
+                <button
+                  type="button"
+                  className="menu-btn-secondary"
+                  onClick={() => setPauseSettingsOpen(true)}
+                >
+                  Settings
+                </button>
+                <button type="button" className="menu-btn-ghost" onClick={exitToMainMenu}>
+                  Main Menu
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {status !== 'playing' && resultOverlayVisible && (
+        <div className="result-backdrop is-cinematic-reveal" role="dialog" aria-modal="true" aria-label="Match result">
+          <div className="result-card">
+            <h2 className="result-title">
+              {status === 'won'
+                ? gameMode === 'pvc'
+                  ? winner === 'player1'
+                    ? 'YOU WON'
+                    : 'YOU LOST'
+                  : `${winner === 'player1' ? 'PLAYER 1' : 'PLAYER 2'} WINS`
+                : 'DRAW'}
+            </h2>
+            <p className="result-subtitle">
+              {status === 'won'
+                ? `Completed in ${turnNumber} turns.`
+                : `Position repeated 3 times (Turn ${turnNumber}).`}
+            </p>
+            <div className="result-actions">
+              <button type="button" className="result-cta" onClick={restartMatch}>
+                Play Again
+              </button>
+              <button type="button" className="menu-btn-secondary" onClick={exitToMainMenu}>
+                Main Menu
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
