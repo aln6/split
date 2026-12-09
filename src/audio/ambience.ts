@@ -274,6 +274,7 @@ class ClassroomAmbienceEngine {
 
       osc.connect(g);
       g.connect(dest);
+      audioManager.trackTransientSource(osc);
       osc.start(t);
       osc.stop(t + 0.19);
     }
@@ -319,6 +320,7 @@ class ClassroomAmbienceEngine {
 
           osc.connect(g);
           g.connect(dest);
+          audioManager.trackTransientSource(osc);
           osc.start(t);
           osc.stop(t + 1.2);
         });

@@ -108,7 +108,9 @@ class BackgroundMusicEngine {
     harmGain.connect(env);
     env.connect(dest);
 
+    audioManager.trackTransientSource(osc);
     osc.start(now);
+    audioManager.trackTransientSource(harmonic);
     harmonic.start(now);
     osc.stop(now + 2.0);
     harmonic.stop(now + 2.0);
@@ -158,6 +160,7 @@ class BackgroundMusicEngine {
 
         osc.connect(g);
         g.connect(dest);
+        audioManager.trackTransientSource(osc);
         osc.start(t);
         osc.stop(t + 1.5);
       });

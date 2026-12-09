@@ -46,6 +46,7 @@ function playFilteredNoise(
   filter.connect(g);
   g.connect(dest);
 
+  audioManager.trackTransientSource(src);
   src.start(now, Math.random() * 2, duration + 0.02);
   src.stop(now + duration + 0.03);
 }
@@ -101,6 +102,7 @@ export function playAttackContactSfx(targetId: HandId) {
 
     osc.connect(bodyGain);
     bodyGain.connect(dest);
+    audioManager.trackTransientSource(osc);
     osc.start(now);
     osc.stop(now + 0.08);
 
@@ -134,6 +136,7 @@ export function playSplitPalmContactSfx(seat: 'near' | 'far') {
 
     osc.connect(g);
     g.connect(dest);
+    audioManager.trackTransientSource(osc);
     osc.start(now);
     osc.stop(now + 0.1);
 
@@ -166,6 +169,7 @@ export function playHandEliminatedSfx(handId: HandId) {
 
     osc.connect(g);
     g.connect(dest);
+    audioManager.trackTransientSource(osc);
     osc.start(now);
     osc.stop(now + 0.12);
 
@@ -198,6 +202,7 @@ export function playDeskContactSfx(handId: HandId) {
 
     osc.connect(g);
     g.connect(dest);
+    audioManager.trackTransientSource(osc);
     osc.start(now);
     osc.stop(now + 0.065);
   });
@@ -226,6 +231,7 @@ export function playInvalidActionSfx() {
 
     osc.connect(g);
     g.connect(dest);
+    audioManager.trackTransientSource(osc);
     osc.start(now);
     osc.stop(now + 0.07);
   });
@@ -256,6 +262,7 @@ export function playUiClickSfx(kind: 'primary' | 'secondary' | 'toggle' = 'secon
 
     osc.connect(g);
     g.connect(dest);
+    audioManager.trackTransientSource(osc);
     osc.start(now);
     osc.stop(now + 0.04);
   });

@@ -34,7 +34,16 @@ class SplitAudioManager {
   private ambienceDuck = 1.0;
   private stateListeners = new Set<() => void>();
   private playbackGeneration = 0;
-  private activeSources = new Set<AudioBufferSourceNode>();
+  private activeSources = new Set<AudioScheduledSourceNode>();
+  private loopPositions = new Map<string, number>();
+
+  trackTransientSource(source: AudioScheduledSourceNode) {
+    this.activeSources.add(source);
+    source.addEventListener('ended', () => {
+      this.activeSources.delete(source);
+      source.disconnect();
+    }, { once: true });
+  }
 
   subscribeState(listener: () => void): () => void {
     this.stateListeners.add(listener);
@@ -103,7 +112,7 @@ class SplitAudioManager {
       const pulse = ctx.createBufferSource();
       pulse.buffer = ctx.createBuffer(1, 1, ctx.sampleRate);
       pulse.connect(ctx.destination);
-      pulse.onended = () => pulse.disconnect();
+      this.trackTransientSource(pulse);
       pulse.start();
       this.isUnlocked = ctx.state === 'running';
       this.applyMix();
@@ -374,6 +383,8 @@ class SplitAudioManager {
 
     const ctx = this.ctx;
     const now = ctx.currentTime;
+    const positionKey = `${channel}:${url}`;
+    const offset = (this.loopPositions.get(positionKey) ?? 0) % buffer.duration;
     const src = ctx.createBufferSource();
     src.buffer = buffer;
     src.loop = true;
@@ -391,7 +402,7 @@ class SplitAudioManager {
       gain.disconnect();
       if (pos && dest !== this.getChannelInput(channel)) dest.disconnect();
     };
-    src.start(now);
+    src.start(now, offset);
 
     let stopped = false;
     return {
@@ -400,6 +411,7 @@ class SplitAudioManager {
         stopped = true;
         try {
           const t = ctx.currentTime;
+          this.loopPositions.set(positionKey, (offset + Math.max(0, t - now)) % buffer.duration);
           if (fadeOutSec <= 0) {
             gain.gain.cancelScheduledValues(t);
             gain.gain.setValueAtTime(0, t);
@@ -489,6 +501,7 @@ class SplitAudioManager {
     this.isTabHidden = false;
     this.playbackGeneration += 1;
     this.activeSources.clear();
+    this.loopPositions.clear();
     this.bufferCache.clear();
     this.loadGeneration += 1;
     this.inflightLoads.clear();
