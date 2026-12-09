@@ -12,11 +12,21 @@ export default defineConfig({
     sourcemap: false,
     rollupOptions: {
       output: {
-        manualChunks: {
-          'react-vendor': ['react', 'react-dom'],
-          'three-core': ['three'],
-          'r3f-drei': ['@react-three/fiber', '@react-three/drei', 'three-stdlib'],
-          'motion-state': ['gsap', 'zustand'],
+        manualChunks(id) {
+          if (id.includes('node_modules/three/')) return 'three-core';
+          if (
+            id.includes('node_modules/@react-three/') ||
+            id.includes('node_modules/three-stdlib/')
+          ) {
+            return 'r3f-drei';
+          }
+          if (id.includes('node_modules/gsap/') || id.includes('node_modules/zustand/')) {
+            return 'motion-state';
+          }
+          if (id.includes('node_modules/react/') || id.includes('node_modules/react-dom/')) {
+            return 'react-vendor';
+          }
+          return undefined;
         },
       },
     },
