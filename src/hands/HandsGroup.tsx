@@ -1,6 +1,7 @@
 import { FUTURE_HAND_ANCHORS } from '../game/types';
 import { HandModel } from './HandModel';
 import { useAppStore } from '../state/useAppStore';
+import { useCinematicStore } from '../cinematics/cinematicStore';
 import type { HandId } from '../state/useHandStore';
 
 const ANCHOR_TO_HAND_ID: Record<string, HandId> = {
@@ -12,9 +13,10 @@ const ANCHOR_TO_HAND_ID: Record<string, HandId> = {
 
 export function HandsGroup() {
   const screen = useAppStore((s) => s.screen);
+  const isOpening = useCinematicStore((s) => s.activeSequence === 'opening');
 
   // Keep wide/menu views clear of disconnected gameplay hands
-  if (screen !== 'playing') return null;
+  if (screen !== 'playing' && !isOpening) return null;
 
   return (
     <group name="hands-group">

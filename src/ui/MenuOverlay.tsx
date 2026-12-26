@@ -1,3 +1,4 @@
+import { OpeningTitles } from './OpeningTitles';
 import { useEffect, useRef, useState } from 'react';
 import { useAppStore, GraphicsQuality } from '../state/useAppStore';
 import { useGameStore, getStarterSubtitle } from '../state/useGameStore';
@@ -351,13 +352,16 @@ export function MenuOverlay() {
   return (
     <div className={`menu-backdrop${isSceneReady ? ' is-ready' : ''}${screen === 'main' ? ' is-home' : ''}`}>
       {activeSequence === 'opening' ? (
-        <button
-          type="button"
-          className="cinematic-skip-btn"
-          onClick={skipOpening}
-        >
-          Skip Intro
-        </button>
+        <>
+          <OpeningTitles />
+          <button
+            type="button"
+            className="cinematic-skip-btn"
+            onClick={skipOpening}
+          >
+            Skip Intro
+          </button>
+        </>
       ) : (
         <div className="menu-scrim" aria-hidden="true" />
       )}

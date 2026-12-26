@@ -6,8 +6,7 @@ import type { CameraAnchorId } from '../../state/useSceneStore';
 import { useAppStore } from '../../state/useAppStore';
 import { useGameStore } from '../../state/useGameStore';
 import { useCinematicStore } from '../../cinematics/cinematicStore';
-import { fitFraming, getShots, type Framing, type Shot } from '../../cinematics/shots';
-import { CINEMATIC_TIMING } from '../../cinematics/cinematicConfig';
+import { fitFraming, getShots, type Shot } from '../../cinematics/shots';
 import { DESK_DIMENSIONS } from '../../game/types';
 import { audioManager } from '../../audio/audioManager';
 import { onGameEvent } from '../../audio/gameEvents';
@@ -133,6 +132,7 @@ export function CameraRig() {
   const basePos = useRef<THREE.Vector3 | null>(null);
   const shake = useRef(0);
   const cutPending = useRef(false);
+  const lastSequence = useRef(activeSequence);
 
   useEffect(() => {
     return onGameEvent('physicalContact', ({ nextTargetCount }) => {
@@ -142,60 +142,8 @@ export function CameraRig() {
 
   useEffect(() => {
     gsap.killTweensOf(rigState.current);
-
-    if (activeSequence === 'opening' && !reducedMotion) {
-      const menuPose = getRestPose(true, aspect);
-      const isPortrait = aspect < 1;
-      // Wide Kerala window-lit classroom establishing shot
-      rigState.current.px = -1.85;
-      rigState.current.py = 1.56;
-      rigState.current.pz = 1.25;
-      rigState.current.tx = 0.75;
-      rigState.current.ty = 1.48;
-      rigState.current.tz = -2.2;
-      rigState.current.ux = 0;
-      rigState.current.uy = 1;
-      rigState.current.uz = 0;
-      rigState.current.fov = isPortrait ? 58 : 50;
-
-      const tl = gsap.timeline();
-      tl.to(rigState.current, {
-        px: 1.85,
-        py: 1.46,
-        pz: 0.25,
-        tx: -0.35,
-        ty: 1.62,
-        tz: -3.8,
-        fov: isPortrait ? 56 : 46,
-        duration: CINEMATIC_TIMING.opening.totalSec * 0.42,
-        ease: 'sine.inOut',
-      });
-      tl.to(rigState.current, {
-        px: 0.82,
-        py: 1.18,
-        pz: 1.22,
-        tx: -0.05,
-        ty: 0.94,
-        tz: -0.15,
-        fov: isPortrait ? 56 : 43,
-        duration: CINEMATIC_TIMING.opening.totalSec * 0.30,
-        ease: 'power1.inOut',
-      });
-      tl.to(rigState.current, {
-        px: menuPose.position[0],
-        py: menuPose.position[1],
-        pz: menuPose.position[2],
-        tx: menuPose.target[0],
-        ty: menuPose.target[1],
-        tz: menuPose.target[2],
-        fov: menuPose.fov,
-        duration: CINEMATIC_TIMING.opening.totalSec * 0.28,
-        ease: 'power2.out',
-      });
-      return () => {
-        tl.kill();
-      };
-    }
+    const cameFromOpening = lastSequence.current === 'opening' && activeSequence === 'none';
+    lastSequence.current = activeSequence;
 
     const targetPose = getRestPose(isMenu, aspect);
 
@@ -226,14 +174,15 @@ export function CameraRig() {
       isMatchOver: game.matchWinner !== null,
       winner: game.winner,
       roundNumber: game.roundNumber,
+      isTall: aspect < 1,
     });
     if (shots) {
-      const flat = (shot: Shot, raw: Framing) => {
-        const { position: [px, py, pz], target: [tx, ty, tz], fov } = fitFraming(raw, shot, aspect < 1);
+      const flat = (shot: Shot, end: 'from' | 'to') => {
+        const { position: [px, py, pz], target: [tx, ty, tz], fov } = fitFraming(shot, end, aspect);
         return { px, py, pz, tx, ty, tz, ux: 0, uy: 1, uz: 0, fov };
       };
       const cutTo = (shot: Shot) => {
-        Object.assign(rigState.current, flat(shot, shot.from));
+        Object.assign(rigState.current, flat(shot, 'from'));
         cutPending.current = true;
       };
       if (reducedMotion) {
@@ -243,9 +192,9 @@ export function CameraRig() {
       }
       const tl = gsap.timeline();
       for (const shot of shots) {
-        tl.call(() => cutTo(shot));
+        if (!shot.continues) tl.call(() => cutTo(shot));
         tl.to(rigState.current, {
-          ...flat(shot, shot.to),
+          ...flat(shot, 'to'),
           duration: shot.duration,
           ease: shot.ease ?? 'sine.inOut',
           // The start values come from the cut above, not from when the timeline was built
@@ -257,7 +206,24 @@ export function CameraRig() {
       };
     }
 
-    const duration = reducedMotion ? 0.01 : 0.85;
+    if (cameFromOpening) {
+      // Hidden by the blackout: start a step back from the home view and settle into it
+      Object.assign(rigState.current, {
+        px: targetPose.position[0] + 0.32,
+        py: targetPose.position[1] + 0.1,
+        pz: targetPose.position[2] + 0.16,
+        tx: targetPose.target[0],
+        ty: targetPose.target[1],
+        tz: targetPose.target[2],
+        ux: 0,
+        uy: 1,
+        uz: 0,
+        fov: targetPose.fov + 3,
+      });
+      cutPending.current = true;
+    }
+
+    const duration = reducedMotion ? 0.01 : cameFromOpening ? 2.4 : 0.85;
 
     gsap.to(rigState.current, {
       px: targetPose.position[0],
@@ -271,7 +237,7 @@ export function CameraRig() {
       uz: targetPose.up[2],
       fov: targetPose.fov,
       duration,
-      ease: 'power3.inOut',
+      ease: cameFromOpening ? 'power3.out' : 'power3.inOut',
     });
   }, [isMenu, activeSequence, aspect, reducedMotion]);
 

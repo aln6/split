@@ -394,6 +394,15 @@ class HandAnimationCoordinator {
     );
   }
 
+  /** Parks every hand out of sight below the floor, until an entrance brings them back. */
+  hideHands(): void {
+    this.cancelAll();
+    for (const ch of Object.values(this.channels)) {
+      ch.dy = -4;
+      ch.isAnimating = true;
+    }
+  }
+
   /**
    * Smoothly slides all 4 hands onto their resting desk positions during Match Intro.
    */
