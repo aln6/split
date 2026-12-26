@@ -5,18 +5,17 @@ import { useGLTF } from '@react-three/drei';
 import { FingerCount, HandId, useHandStore } from '../state/useHandStore';
 import { useGameStore } from '../state/useGameStore';
 import { useAppStore } from '../state/useAppStore';
+import { useMultiplayerStore } from '../state/useMultiplayerStore';
 import { isValidAttack } from '../game/rules';
-import { FINGER_COUNT_POSES } from './handPoses';
+import { blendToClap, FINGER_COUNT_POSES } from './handPoses';
 import { buildHandRigInstance, updateHandRigPose } from './handRig';
 import { handAnimationCoordinator } from './animationCoordinator';
-import type { SkinMaterialBundle } from '../materials/skinMaterial';
 
 export interface HandModelProps {
   handId: HandId;
   side: 'left' | 'right';
   position: readonly [number, number, number];
   rotationY: number;
-  materials: SkinMaterialBundle;
   phaseOffset: number;
   mode?: 'game' | 'preview';
 }
@@ -28,7 +27,6 @@ export function HandModel({
   side,
   position,
   rotationY,
-  materials,
   phaseOffset,
   mode = 'game',
 }: HandModelProps) {
@@ -53,8 +51,12 @@ export function HandModel({
   const gameMode = useGameStore((s) => s.gameMode);
   const isAiThinking = useGameStore((s) => s.isAiThinking);
   const isTransitioning = useGameStore((s) => s.isTransitioning);
+  const isOnlineMovePending = useGameStore((s) => s.isOnlineMovePending);
   const clickHand = useGameStore((s) => s.clickHand);
   const gameSetHovered = useGameStore((s) => s.setHoveredHand);
+
+  const onlinePhase = useMultiplayerStore((s) => s.snapshot?.phase ?? 'waiting');
+  const onlineConnected = useMultiplayerStore((s) => s.connectionStatus === 'connected');
 
   // Shared dev toggles
   const showSkeleton = useHandStore((s) => s.showSkeleton);
@@ -74,12 +76,16 @@ export function HandModel({
   const isActive = fingerCount > 0;
 
   const isSelected = mode === 'preview' ? previewSelectedId === handId : gameSelectedId === handId;
+  const isOnlineInteractive =
+    gameMode !== 'online' || (onlineConnected && onlinePhase === 'playing');
   const isValidTarget =
     mode === 'game' &&
     isGameplayInteractive &&
+    isOnlineInteractive &&
     isHumanTurn &&
     !isTransitioning &&
     !isAiThinking &&
+    !isOnlineMovePending &&
     interactionMode === 'targeting' &&
     gameSelectedId !== null &&
     isValidAttack(
@@ -92,10 +98,12 @@ export function HandModel({
     mode === 'preview'
       ? true
       : isGameplayInteractive &&
+        isOnlineInteractive &&
         isHumanTurn &&
         matchStatus === 'playing' &&
         !isTransitioning &&
         !isAiThinking &&
+        !isOnlineMovePending &&
         ((isOwnHand && isActive) || isValidTarget);
 
   const isHovered =
@@ -111,24 +119,10 @@ export function HandModel({
   const idleBlendRef = useRef(1);
   const targetRingMatRef = useRef<THREE.MeshBasicMaterial>(null);
 
+  const seat = handId.startsWith('player') ? 'near' : 'far';
   const rig = useMemo(
-    () =>
-      buildHandRigInstance(
-        gltfScene,
-        materials.skinMaterial,
-        materials.sleeveMaterial,
-        materials.nailMaterial,
-        materials.buttonMaterial,
-        side,
-      ),
-    [
-      gltfScene,
-      materials.skinMaterial,
-      materials.sleeveMaterial,
-      materials.nailMaterial,
-      materials.buttonMaterial,
-      side,
-    ],
+    () => buildHandRigInstance(gltfScene, side, seat),
+    [gltfScene, side, seat],
   );
 
   // Orient the MakeHuman V2 hand (exported Z-up -> Y-up) palm-down with fingers pointing toward -Z
@@ -185,8 +179,9 @@ export function HandModel({
     idleBlendRef.current = THREE.MathUtils.lerp(idleBlendRef.current, wantIdle, smooth);
     idleClockRef.current += delta * 1.45;
 
-    const pose = FINGER_COUNT_POSES[fingerCount];
-    updateHandRigPose(rig, pose, side, idleClockRef.current, idleBlendRef.current, delta);
+    const clap = mode === 'game' ? ch.clap : 0;
+    const pose = blendToClap(FINGER_COUNT_POSES[fingerCount], clap);
+    updateHandRigPose(rig, pose, side, idleClockRef.current, idleBlendRef.current, delta, mode === 'game' ? ch.jolt : 0, clap);
 
     // Subtle lift & wrist adjustment on selection/hover + anatomical desk clearance
     const targetLift = isSelected ? 0.022 : isHovered ? 0.008 : 0;
@@ -280,7 +275,7 @@ export function HandModel({
 
       {showRing && (
         <mesh
-          position={[0, -(0.027 + deskLiftRef.current + liftRef.current), 0.01]}
+          position={[0, -(0.027 + deskLiftRef.current + liftRef.current), -0.07]}
           rotation={[-Math.PI / 2, 0, 0]}
         >
           <ringGeometry args={[0.078, 0.088, 36]} />

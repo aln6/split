@@ -14,26 +14,33 @@ export function ClassroomLighting({ isMobile }: ClassroomLightingProps) {
   const graphicsQuality = useAppStore((s) => s.graphicsQuality);
   const hemiRef = useRef<THREE.HemisphereLight>(null);
   const sunRef = useRef<THREE.DirectionalLight>(null);
+  const fillRef = useRef<THREE.DirectionalLight>(null);
 
   useFrame((_, delta) => {
     const seq = useCinematicStore.getState().activeSequence;
     const defeatMood = useCinematicStore.getState().defeatMoodActive;
-    const targetHemi =
-      defeatMood || seq === 'defeat'
-        ? 0.42
+    const isMenu = useAppStore.getState().screen !== 'playing';
+    const targetHemi = isMenu
+      ? 0.95
+      : defeatMood || seq === 'defeat'
+        ? 0.18
         : seq === 'finalAttack' || seq === 'split'
-          ? 0.52
-          : 0.65;
+          ? 0.22
+          : 0.3;
     const targetSun =
       defeatMood || seq === 'defeat'
-        ? 2.45
+        ? 5.0
         : seq === 'finalAttack' || seq === 'split' || seq === 'victory'
-          ? 3.35
-          : 3.1;
+          ? 7.4
+          : 6.8;
 
     const k = 1 - Math.exp(-4.5 * Math.min(delta, 0.05));
     if (hemiRef.current) {
       hemiRef.current.intensity = THREE.MathUtils.lerp(hemiRef.current.intensity, targetHemi, k);
+    }
+    if (fillRef.current) {
+      // Sunlight bouncing back off the far wall, so the window side of the room glows on the home screen
+      fillRef.current.intensity = THREE.MathUtils.lerp(fillRef.current.intensity, isMenu ? 1.5 : 0.3, k);
     }
     if (sunRef.current) {
       sunRef.current.intensity = THREE.MathUtils.lerp(sunRef.current.intensity, targetSun, k);
@@ -41,36 +48,34 @@ export function ClassroomLighting({ isMobile }: ClassroomLightingProps) {
   });
 
   const shadowMapSize =
-    graphicsQuality === 'low'
-      ? 512
-      : graphicsQuality === 'medium' || isMobile
-        ? 1024
-        : 2048;
+    graphicsQuality === 'low' ? 1024 : graphicsQuality === 'high' && !isMobile ? 4096 : 2048;
 
   return (
     <>
-      <hemisphereLight ref={hemiRef} args={['#dce8f5', '#8f7254', 0.65]} />
+      <hemisphereLight ref={hemiRef} args={['#dce8f5', '#8f7254', 0.3]} />
 
       <directionalLight
         ref={sunRef}
-        position={[-9.2, 4.6, 2.2]}
-        intensity={3.1}
-        color="#ffd89e"
+        // Low afternoon sun: throws the window bars across the hero desk
+        position={[-9.2, 3.9, 2.2]}
+        intensity={6.8}
+        color="#ffcd96"
         castShadow
         shadow-mapSize-width={shadowMapSize}
         shadow-mapSize-height={shadowMapSize}
         shadow-camera-near={1}
         shadow-camera-far={24}
-        shadow-camera-left={-4.8}
-        shadow-camera-right={4.8}
-        shadow-camera-top={4.8}
-        shadow-camera-bottom={-4.8}
-        shadow-bias={-0.0001}
+        // Covers the whole room, otherwise the shadow edge shows as a seam on the front wall
+        shadow-camera-left={-5.7}
+        shadow-camera-right={5.7}
+        shadow-camera-top={5}
+        shadow-camera-bottom={-2.1}
+        shadow-bias={-0.0002}
         shadow-normalBias={0.025}
-        shadow-radius={2.5}
+        shadow-radius={2}
       />
 
-      <directionalLight position={[3.2, 2.4, 2.2]} intensity={0.38} color="#fff0d8" />
+      <directionalLight ref={fillRef} position={[3.2, 2.4, 2.2]} intensity={0.3} color="#ffdcae" />
 
       {graphicsQuality !== 'low' && (
         <ContactShadows
@@ -84,7 +89,7 @@ export function ClassroomLighting({ isMobile }: ClassroomLightingProps) {
         />
       )}
 
-      <Environment files="/models/classroom/kerala_afternoon_1k.hdr" environmentIntensity={0.62} />
+      <Environment files="/models/classroom/kerala_afternoon_1k.hdr" environmentIntensity={0.36} />
     </>
   );
 }

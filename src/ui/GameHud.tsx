@@ -2,11 +2,14 @@ import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { useSceneStore } from '../state/useSceneStore';
 import { useGameStore } from '../state/useGameStore';
 import { useAppStore } from '../state/useAppStore';
+import { useMultiplayerStore } from '../state/useMultiplayerStore';
+import { getOnlineClockOffsetMs } from '../online/onlineMatchBridge';
 import { getValidSplitOptions, PLAYER_HAND_IDS, getOpponent } from '../game/rules';
 import { emitGameEvent } from '../audio/gameEvents';
 import { useCinematicStore, type CinematicTone, type CinematicVariant } from '../cinematics/cinematicStore';
 import { CINEMATIC_TIMING } from '../cinematics/cinematicConfig';
 import { SettingsPanel } from './MenuOverlay';
+import logoImg from '../logo.png';
 
 function FullscreenEnterIcon() {
   return (
@@ -144,6 +147,290 @@ function CinematicTypography({
   );
 }
 
+function OnlineTurnTimerBadge() {
+  const turnDeadlineMs = useMultiplayerStore((s) => s.snapshot?.turnDeadlineMs ?? null);
+  const turnTimerSec = useMultiplayerStore((s) => s.snapshot?.config.turnTimerSec ?? null);
+  const onlinePhase = useMultiplayerStore((s) => s.snapshot?.phase ?? 'waiting');
+
+  const [nowTick, setNowTick] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (onlinePhase !== 'playing' || turnDeadlineMs === null) return;
+    setNowTick(Date.now());
+    const id = setInterval(() => setNowTick(Date.now()), 250);
+    return () => clearInterval(id);
+  }, [onlinePhase, turnDeadlineMs]);
+
+  if (turnTimerSec === null) {
+    return (
+      <span className="online-timer-badge" aria-label="Unlimited turn timer">
+        ∞
+      </span>
+    );
+  }
+
+  if (onlinePhase !== 'playing' || turnDeadlineMs === null) {
+    return (
+      <span className="online-timer-badge is-paused" aria-label="Turn timer paused">
+        --
+      </span>
+    );
+  }
+
+  const remainingSec = Math.max(
+    0,
+    Math.ceil((turnDeadlineMs - (nowTick + getOnlineClockOffsetMs())) / 1000),
+  );
+  const isLow = remainingSec <= 5;
+
+  return (
+    <span
+      className={`online-timer-badge${isLow ? ' is-low-time' : ''}`}
+      aria-label={`${remainingSec} seconds remaining`}
+    >
+      {remainingSec}s
+    </span>
+  );
+}
+
+function OnlineReconnectOverlay({
+  onRequestLeave,
+}: {
+  onRequestLeave: () => void;
+}) {
+  const connectionStatus = useMultiplayerStore((s) => s.connectionStatus);
+  const onlinePhase = useMultiplayerStore((s) => s.snapshot?.phase ?? 'waiting');
+  const reconnectDeadlineMs = useMultiplayerStore(
+    (s) => s.snapshot?.reconnectDeadlineMs ?? null,
+  );
+  const snap = useMultiplayerStore((s) => s.snapshot);
+  const retryConnection = useMultiplayerStore((s) => s.retryConnection);
+  const hasGivenUp = connectionStatus === 'error' || connectionStatus === 'disconnected';
+
+  const [nowTick, setNowTick] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (onlinePhase !== 'paused_disconnect' || reconnectDeadlineMs === null) return;
+    setNowTick(Date.now());
+    const id = setInterval(() => setNowTick(Date.now()), 500);
+    return () => clearInterval(id);
+  }, [onlinePhase, reconnectDeadlineMs]);
+
+  const oppName = snap ? snap.players[getOpponent(snap.youRole)]?.nickname ?? 'Opponent' : 'Opponent';
+  const isSelfDisconnected =
+    connectionStatus === 'connecting' ||
+    connectionStatus === 'reconnecting' ||
+    connectionStatus === 'error' ||
+    connectionStatus === 'disconnected';
+
+  const remSec =
+    reconnectDeadlineMs !== null
+      ? Math.max(0, Math.ceil((reconnectDeadlineMs - (nowTick + getOnlineClockOffsetMs())) / 1000))
+      : null;
+
+  return (
+    <div className="result-backdrop" role="status" aria-live="polite">
+      <div className="pause-card">
+        <h2 className="result-title">
+          {hasGivenUp ? 'CONNECTION LOST' : isSelfDisconnected ? 'RECONNECTING' : 'OPPONENT PAUSED'}
+        </h2>
+        <p className="result-subtitle">
+          {hasGivenUp
+            ? 'Check your internet connection, then try again.'
+            : isSelfDisconnected
+              ? 'Connection interrupted. Waiting to restore match...'
+              : `${oppName} disconnected.${remSec !== null ? ` Waiting ${remSec}s for reconnect.` : ''}`}
+        </p>
+        <div className="pause-actions">
+          {hasGivenUp && (
+            <button
+              type="button"
+              className="menu-btn-primary"
+              onClick={() => {
+                emitGameEvent('uiClick', { kind: 'primary' });
+                void retryConnection();
+              }}
+            >
+              Try Again
+            </button>
+          )}
+          <button
+            type="button"
+            className="menu-btn-secondary online-leave-btn"
+            onClick={onRequestLeave}
+          >
+            Leave Match
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Skip button plus Space / Enter / Esc, for scenes that allow it. */
+function CinematicSkip() {
+  const skipScene = useCinematicStore((s) => s.skipScene);
+
+  useEffect(() => {
+    if (!skipScene) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== ' ' && e.key !== 'Enter' && e.key !== 'Escape') return;
+      e.preventDefault();
+      // Esc must not also open the pause menu
+      e.stopImmediatePropagation();
+      skipScene();
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [skipScene]);
+
+  if (!skipScene) return null;
+  return (
+    <button type="button" className="cinematic-skip-btn" onClick={skipScene}>
+      Skip
+    </button>
+  );
+}
+
+function LocalMatchResult() {
+  const gameMode = useGameStore((s) => s.gameMode);
+  const difficulty = useGameStore((s) => s.difficulty);
+  const scores = useGameStore((s) => s.scores);
+  const winner = useGameStore((s) => s.matchWinner);
+  const restartMatch = useGameStore((s) => s.restartMatch);
+  const exitToMainMenu = useGameStore((s) => s.exitToMainMenu);
+  const isPvc = gameMode === 'pvc';
+  const title = isPvc
+    ? winner === 'player1'
+      ? 'MATCH WON'
+      : 'MATCH LOST'
+    : `PLAYER ${winner === 'player1' ? 1 : 2} WINS`;
+
+  return (
+    <div className="result-backdrop is-scenic" role="dialog" aria-modal="true" aria-label="Match result">
+      <div className="pause-card">
+        <h2 className="result-title">{title}</h2>
+        <p className="online-result-score">
+          <span className="scoreboard-name">{isPvc ? 'You' : 'Player 1'}</span>
+          <strong>
+            {scores.player1} — {scores.player2}
+          </strong>
+          <span className="scoreboard-name">{isPvc ? 'Computer' : 'Player 2'}</span>
+        </p>
+        {isPvc && (
+          <p className="result-subtitle">
+            {difficulty.charAt(0).toUpperCase() + difficulty.slice(1)} difficulty
+          </p>
+        )}
+        <div className="pause-actions">
+          <button
+            type="button"
+            className="menu-btn-primary"
+            autoFocus
+            onClick={() => {
+              emitGameEvent('uiClick', { kind: 'primary' });
+              restartMatch();
+            }}
+          >
+            Play Again
+          </button>
+          {isPvc && (
+            <button
+              type="button"
+              className="menu-btn-secondary"
+              onClick={() => {
+                emitGameEvent('uiClick', { kind: 'secondary' });
+                exitToMainMenu();
+                useAppStore.getState().setScreen('difficulty');
+              }}
+            >
+              Change Difficulty
+            </button>
+          )}
+          <button
+            type="button"
+            className="menu-btn-secondary"
+            onClick={() => {
+              emitGameEvent('uiClick', { kind: 'secondary' });
+              exitToMainMenu();
+            }}
+          >
+            Main Menu
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function OnlineMatchResult() {
+  const snap = useMultiplayerStore((s) => s.snapshot);
+  const isConnected = useMultiplayerStore((s) => s.connectionStatus === 'connected');
+  const setRematchAccepted = useMultiplayerStore((s) => s.setRematchAccepted);
+  const leaveRoom = useMultiplayerStore((s) => s.leaveRoom);
+  if (!snap) return null;
+
+  const oppRole = getOpponent(snap.youRole);
+  const you = snap.players[snap.youRole];
+  const opp = snap.players[oppRole];
+  const youWon = snap.matchWinner === snap.youRole;
+  const oppName = opp?.nickname ?? 'Opponent';
+  const oppPresent = Boolean(opp?.connected);
+  const youAccepted = Boolean(you?.rematchAccepted);
+
+  const rematchStatus = !isConnected
+    ? 'Reconnecting...'
+    : !oppPresent
+      ? `${oppName} has left.`
+      : youAccepted
+        ? `Waiting for ${oppName}...`
+        : opp?.rematchAccepted
+          ? `${oppName} wants a rematch.`
+          : 'Play again with the same settings?';
+
+  return (
+    <div className="result-backdrop is-scenic" role="dialog" aria-modal="true" aria-label="Match result">
+      <div className="pause-card">
+        <h2 className="result-title">{youWon ? 'MATCH WON' : 'MATCH LOST'}</h2>
+        <p className="online-result-score">
+          <span className="scoreboard-name">{you?.nickname ?? 'You'}</span>
+          <strong>
+            {snap.scores[snap.youRole]} — {snap.scores[oppRole]}
+          </strong>
+          <span className="scoreboard-name">{oppName}</span>
+        </p>
+        <p className="result-subtitle" role="status">
+          {rematchStatus}
+        </p>
+        <div className="pause-actions">
+          <button
+            type="button"
+            className="menu-btn-primary"
+            disabled={!isConnected || !oppPresent}
+            aria-pressed={youAccepted}
+            onClick={() => {
+              emitGameEvent('uiClick', { kind: 'primary' });
+              setRematchAccepted(!youAccepted);
+            }}
+          >
+            {youAccepted ? 'Cancel Rematch' : 'Rematch'}
+          </button>
+          <button
+            type="button"
+            className="menu-btn-secondary"
+            onClick={() => {
+              emitGameEvent('uiClick', { kind: 'secondary' });
+              leaveRoom('main');
+            }}
+          >
+            Main Menu
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function GameHud() {
   const screen = useAppStore((s) => s.screen);
   const isPaused = useAppStore((s) => s.isPaused);
@@ -154,10 +441,8 @@ export function GameHud() {
   const liveResultText = useCinematicStore((s) => s.liveResultText);
   const activeSequence = useCinematicStore((s) => s.activeSequence);
   const [pauseSettingsOpen, setPauseSettingsOpen] = useState(false);
+  const [confirmLeaveOpen, setConfirmLeaveOpen] = useState(false);
 
-  const cameraMode = useSceneStore((s) => s.cameraMode);
-  const setCameraMode = useSceneStore((s) => s.setCameraMode);
-  const toggleCameraMode = useSceneStore((s) => s.toggleCameraMode);
   const isSceneReady = useSceneStore((s) => s.isSceneReady);
   const isFullscreen = useSceneStore((s) => s.isFullscreen);
   const setIsFullscreen = useSceneStore((s) => s.setIsFullscreen);
@@ -165,6 +450,7 @@ export function GameHud() {
   const hands = useGameStore((s) => s.hands);
   const gameMode = useGameStore((s) => s.gameMode);
   const isAiThinking = useGameStore((s) => s.isAiThinking);
+  const isOnlineMovePending = useGameStore((s) => s.isOnlineMovePending);
   const currentPlayer = useGameStore((s) => s.currentPlayer);
   const selectedHandId = useGameStore((s) => s.selectedHandId);
   const targetHandId = useGameStore((s) => s.targetHandId);
@@ -174,12 +460,17 @@ export function GameHud() {
   const roundNumber = useGameStore((s) => s.roundNumber);
   const scores = useGameStore((s) => s.scores);
   const matchWinner = useGameStore((s) => s.matchWinner);
+  const isLocalResultOpen = useGameStore((s) => s.isMatchResultOpen);
   const isRoundTransitioning = useGameStore((s) => s.isRoundTransitioning);
   const splitFeedbackText = useGameStore((s) => s.splitFeedbackText);
   const turnNumber = useGameStore((s) => s.turnNumber);
   const moveHistory = useGameStore((s) => s.moveHistory);
   const positionCounts = useGameStore((s) => s.positionCounts);
   const isTransitioning = useGameStore((s) => s.isTransitioning);
+
+  const onlineSnapshot = useMultiplayerStore((s) => s.snapshot);
+  const onlineConnectionStatus = useMultiplayerStore((s) => s.connectionStatus);
+  const isMatchResultVisible = useMultiplayerStore((s) => s.isMatchResultVisible);
 
   const performEqualSplit = useGameStore((s) => s.performEqualSplit);
   const restartMatch = useGameStore((s) => s.restartMatch);
@@ -218,11 +509,17 @@ export function GameHud() {
   );
 
   const isHumanTurn = gameMode === 'local' || currentPlayer === 'player1';
+  const isOnlinePlayingReady =
+    gameMode !== 'online' ||
+    (onlineConnectionStatus === 'connected' &&
+      onlineSnapshot?.phase === 'playing' &&
+      !isOnlineMovePending);
   const canSplit =
     screen === 'playing' &&
     !isPaused &&
     !isEnteringMatch &&
     !isRoundTransitioning &&
+    isOnlinePlayingReady &&
     isHumanTurn &&
     status === 'playing' &&
     !isTransitioning &&
@@ -250,6 +547,7 @@ export function GameHud() {
   useEffect(() => {
     if (screen !== 'playing') {
       setPauseSettingsOpen(false);
+      setConfirmLeaveOpen(false);
     }
   }, [screen]);
 
@@ -260,9 +558,7 @@ export function GameHud() {
     const onKeyDown = (e: KeyboardEvent) => {
       if (screen !== 'playing') return;
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
-      if (e.key === 'v' || e.key === 'V') {
-        toggleCameraMode();
-      } else if (e.key === 'f' || e.key === 'F') {
+      if (e.key === 'f' || e.key === 'F') {
         void toggleFullscreen();
       } else if (e.key === '1' || e.key === '2') {
         if (!isPaused && status === 'playing') {
@@ -302,26 +598,38 @@ export function GameHud() {
     interactionMode,
     status,
     setIsFullscreen,
-    toggleCameraMode,
     pauseMatch,
     resumeMatch,
   ]);
 
   if (screen !== 'playing') return null;
 
+  const localName =
+    gameMode === 'online' && onlineSnapshot
+      ? onlineSnapshot.players[onlineSnapshot.youRole]?.nickname ?? 'YOU'
+      : gameMode === 'pvc'
+        ? 'YOU'
+        : 'P1';
+  const oppName =
+    gameMode === 'online' && onlineSnapshot
+      ? onlineSnapshot.players[getOpponent(onlineSnapshot.youRole)]?.nickname ?? 'OPPONENT'
+      : gameMode === 'pvc'
+        ? 'COMPUTER'
+        : 'P2';
+
   const turnText =
     status === 'won'
-      ? gameMode === 'pvc'
+      ? gameMode === 'pvc' || gameMode === 'online'
         ? winner === 'player1'
           ? 'You win.'
           : 'You lose.'
         : `${winner === 'player1' ? 'Player 1' : 'Player 2'} wins.`
       : status === 'draw'
         ? 'Draw.'
-        : gameMode === 'pvc'
+        : gameMode === 'pvc' || gameMode === 'online'
           ? currentPlayer === 'player1'
-            ? "Your turn."
-            : "Opponent's turn."
+            ? 'YOUR TURN'
+            : "OPPONENT'S TURN"
           : currentPlayer === 'player1'
             ? "Player 1's turn."
             : "Player 2's turn.";
@@ -332,10 +640,29 @@ export function GameHud() {
         ? isAiThinking
           ? 'Thinking'
           : 'Moving'
-        : interactionMode === 'targeting'
-          ? 'Tap opponent hand'
-          : 'Select your hand'
+        : gameMode === 'online'
+          ? isOnlineMovePending
+            ? 'Syncing'
+            : currentPlayer === 'player2'
+              ? isTransitioning
+                ? 'Moving'
+                : oppName
+              : interactionMode === 'targeting'
+                ? 'Tap opponent hand'
+                : 'Select your hand'
+          : interactionMode === 'targeting'
+            ? 'Tap opponent hand'
+            : 'Select your hand'
       : '';
+
+  const showOnlineDisconnectOverlay =
+    gameMode === 'online' &&
+    matchWinner === null &&
+    (onlineConnectionStatus === 'connecting' ||
+      onlineConnectionStatus === 'reconnecting' ||
+      onlineConnectionStatus === 'error' ||
+      onlineConnectionStatus === 'disconnected' ||
+      onlineSnapshot?.phase === 'paused_disconnect');
 
   return (
     <>
@@ -395,19 +722,19 @@ export function GameHud() {
         aria-label="Game controls"
       >
         <div className="hud-top-row">
-          <div className="brand-mark" aria-label="SPLIT">
-            <span className="brand-wordmark">SPLIT</span>
-            <span className="brand-dot" aria-hidden="true" />
+          <div className="brand-mark">
+            <img src={logoImg} alt="SPLIT" className="brand-logo" decoding="async" />
           </div>
 
           <div className="hud-center-stack">
             <div className="scoreboard-pill" aria-label="Match score">
               <span className="scoreboard-round">ROUND {roundNumber} · BEST OF 3</span>
               <span className="scoreboard-score">
-                {gameMode === 'pvc' ? 'YOU' : 'P1'}{' '}
+                <span className="scoreboard-name">{localName}</span>{' '}
                 <strong>{scores.player1}</strong> — <strong>{scores.player2}</strong>{' '}
-                {gameMode === 'pvc' ? 'COMPUTER' : 'P2'}
+                <span className="scoreboard-name">{oppName}</span>
               </span>
+              {gameMode === 'online' && <OnlineTurnTimerBadge />}
             </div>
 
             <div className="turn-pill" role="status" aria-live="polite">
@@ -461,50 +788,77 @@ export function GameHud() {
             >
               Split
             </button>
-
-            <nav className="hud-pill" aria-label="Camera perspective">
-              <button
-                type="button"
-                className={`hud-btn${cameraMode === 'seated' ? ' is-active' : ''}`}
-                onClick={() => {
-                  emitGameEvent('uiClick', { kind: 'toggle' });
-                  setCameraMode('seated');
-                }}
-                aria-pressed={cameraMode === 'seated'}
-              >
-                <span>Seated</span>
-              </button>
-              <button
-                type="button"
-                className={`hud-btn${cameraMode === 'topDown' ? ' is-active' : ''}`}
-                onClick={() => {
-                  emitGameEvent('uiClick', { kind: 'toggle' });
-                  setCameraMode('topDown');
-                }}
-                aria-pressed={cameraMode === 'topDown'}
-              >
-                <span>Top View</span>
-                <span className="hud-kbd" aria-hidden="true">V</span>
-              </button>
-            </nav>
           </div>
         </div>
       </header>
+
+      {showOnlineDisconnectOverlay && !isPaused && (
+        <OnlineReconnectOverlay
+          onRequestLeave={() => {
+            setConfirmLeaveOpen(true);
+            pauseMatch();
+          }}
+        />
+      )}
+
+      <CinematicSkip />
+      {gameMode === 'online' && isMatchResultVisible && <OnlineMatchResult />}
+      {gameMode !== 'online' && isLocalResultOpen && <LocalMatchResult />}
 
       {isPaused && status === 'playing' && matchWinner === null && (
         <div className="result-backdrop" role="dialog" aria-modal="true" aria-label="Paused">
           {pauseSettingsOpen ? (
             <SettingsPanel onBack={() => setPauseSettingsOpen(false)} />
+          ) : confirmLeaveOpen && gameMode === 'online' ? (
+            <div className="pause-card">
+              <h2 className="result-title">LEAVE MATCH?</h2>
+              <p className="result-subtitle">
+                Leaving an active online match counts as a forfeit and awards the win to{' '}
+                {oppName}.
+              </p>
+              <div className="pause-actions">
+                <button
+                  type="button"
+                  className="menu-btn-primary"
+                  onClick={() => {
+                    emitGameEvent('uiClick', { kind: 'secondary' });
+                    setConfirmLeaveOpen(false);
+                  }}
+                >
+                  Stay in Match
+                </button>
+                <button
+                  type="button"
+                  className="menu-btn-secondary online-leave-btn"
+                  onClick={() => {
+                    emitGameEvent('uiClick', { kind: 'primary' });
+                    setConfirmLeaveOpen(false);
+                    useMultiplayerStore.getState().leaveRoom('main');
+                  }}
+                >
+                  Confirm Forfeit
+                </button>
+              </div>
+            </div>
           ) : (
             <div className="pause-card">
               <h2 className="result-title">PAUSED</h2>
               <div className="pause-actions">
-                <button type="button" className="menu-btn-primary" onClick={resumeMatch}>
+                <button
+                  type="button"
+                  className="menu-btn-primary"
+                  onClick={() => {
+                    setConfirmLeaveOpen(false);
+                    resumeMatch();
+                  }}
+                >
                   Resume
                 </button>
-                <button type="button" className="menu-btn-secondary" onClick={restartMatch}>
-                  Restart Match
-                </button>
+                {gameMode !== 'online' && (
+                  <button type="button" className="menu-btn-secondary" onClick={restartMatch}>
+                    Restart Match
+                  </button>
+                )}
                 <button
                   type="button"
                   className="menu-btn-secondary"
@@ -512,9 +866,22 @@ export function GameHud() {
                 >
                   Settings
                 </button>
-                <button type="button" className="menu-btn-ghost" onClick={exitToMainMenu}>
-                  Main Menu
-                </button>
+                {gameMode === 'online' ? (
+                  <button
+                    type="button"
+                    className="menu-btn-ghost online-leave-btn"
+                    onClick={() => {
+                      emitGameEvent('uiClick', { kind: 'secondary' });
+                      setConfirmLeaveOpen(true);
+                    }}
+                  >
+                    Leave Match
+                  </button>
+                ) : (
+                  <button type="button" className="menu-btn-ghost" onClick={() => exitToMainMenu()}>
+                    Main Menu
+                  </button>
+                )}
               </div>
             </div>
           )}

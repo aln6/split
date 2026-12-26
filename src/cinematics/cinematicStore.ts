@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import gsap from 'gsap';
 import { CINEMATIC_TIMING, OPENING_SEEN_STORAGE_KEY } from './cinematicConfig';
 import { useAppStore } from '../state/useAppStore';
+import { handAnimationCoordinator } from '../hands/animationCoordinator';
 
 import type { HandId } from '../game/rules';
 
@@ -31,6 +32,8 @@ export interface IntroBanner {
   subtitle: string;
   isFinalRound?: boolean;
   tone?: CinematicTone;
+  /** Shown over the classroom before the round title, in the full match intro */
+  versus?: { eyebrow: string; title: string; subtitle: string };
 }
 
 export interface FinalAttackFocus {
@@ -59,6 +62,8 @@ interface CinematicState {
   letterboxActive: boolean;
   finalAttackFocus: FinalAttackFocus | null;
   liveResultText: LiveResultText | null;
+  /** Ends the scene early; null when the current one cannot be skipped */
+  skipScene: (() => void) | null;
 
   startOpeningIfNeeded: () => void;
   skipOpening: () => void;
@@ -66,6 +71,7 @@ interface CinematicState {
     banner: IntroBanner,
     onComplete: () => void,
     kind?: 'matchIntro' | 'roundIntro',
+    canSkip?: boolean,
   ) => void;
   triggerSplitFocus: (player: 'player1' | 'player2', durationSec?: number) => void;
   startFinalAttackCinematic: (attackerId: HandId, targetId: HandId) => void;
@@ -85,7 +91,7 @@ interface CinematicState {
   transitionToRoundOutcome: (kind: 'victory' | 'defeat' | 'draw') => void;
   startMatchFinishCinematic: (
     kind: 'victory' | 'defeat',
-    onReachedBlack: () => void,
+    onDone: () => void,
   ) => void;
   fadeFromBlackAfterReturn: () => void;
   startResultCinematic: (kind: 'victory' | 'defeat' | 'draw', immediateOverlay?: boolean) => void;
@@ -141,6 +147,7 @@ export const useCinematicStore = create<CinematicState>((set, get) => ({
   letterboxActive: false,
   finalAttackFocus: null,
   liveResultText: null,
+  skipScene: null,
 
   startOpeningIfNeeded: () => {
     const { reducedMotion, screen } = useAppStore.getState();
@@ -210,7 +217,7 @@ export const useCinematicStore = create<CinematicState>((set, get) => ({
     });
   },
 
-  startMatchIntro: (banner, onComplete, kind = 'matchIntro') => {
+  startMatchIntro: (banner, onComplete, kind = 'matchIntro', canSkip = true) => {
     killActiveTimeline();
     const token = sequenceToken;
     const reduced = useAppStore.getState().reducedMotion;
@@ -240,49 +247,59 @@ export const useCinematicStore = create<CinematicState>((set, get) => ({
       return;
     }
 
-    const totalSec = banner.isFinalRound
-      ? CINEMATIC_TIMING.matchIntro.finalRoundTotalSec
-      : CINEMATIC_TIMING.matchIntro.totalSec;
-    const bannerDurationSec = banner.isFinalRound
-      ? CINEMATIC_TIMING.matchIntro.finalRoundBannerSec
-      : CINEMATIC_TIMING.matchIntro.bannerDurationSec;
+    const T = CINEMATIC_TIMING.matchIntro;
+    const isFull = kind === 'matchIntro';
+    const totalSec = isFull ? T.fullTotalSec : banner.isFinalRound ? T.finalRoundTotalSec : T.totalSec;
+    const bannerAt = isFull ? T.fullHandsSec : 0;
+    const bannerSec = banner.isFinalRound ? T.finalRoundBannerSec : T.bannerDurationSec;
+
+    const finish = () => {
+      if (sequenceToken !== token) return;
+      killActiveTimeline();
+      set({
+        activeSequence: 'none',
+        introBanner: null,
+        isFinalRoundIntro: false,
+        letterboxActive: false,
+        skipScene: null,
+      });
+      onComplete();
+    };
 
     set({
       activeSequence: kind,
-      introBanner: banner,
+      introBanner: isFull ? (banner.versus ?? null) : banner,
       isFinalRoundIntro: Boolean(banner.isFinalRound),
       resultOverlayVisible: false,
       defeatMoodActive: false,
       splitFocusPlayer: null,
-      letterboxActive: false,
+      letterboxActive: true,
       finalAttackFocus: null,
       liveResultText: null,
+      skipScene: canSkip
+        ? () => {
+            handAnimationCoordinator.cancelAll();
+            finish();
+          }
+        : null,
     });
 
-    const tl = gsap.timeline({
-      onComplete: () => {
-        if (sequenceToken !== token) return;
-        activeTimeline = null;
-        set({
-          activeSequence: 'none',
-          introBanner: null,
-          isFinalRoundIntro: false,
-        });
-        onComplete();
-      },
-    });
+    const at = (sec: number, next: IntroBanner | null) =>
+      tl.call(
+        () => {
+          if (sequenceToken === token) set({ introBanner: next });
+        },
+        [],
+        sec,
+      );
+    const tl = gsap.timeline({ onComplete: finish });
     activeTimeline = tl;
-
-    tl.call(
-      () => {
-        if (sequenceToken === token) {
-          set({ introBanner: null });
-        }
-      },
-      [],
-      bannerDurationSec,
-    );
-    tl.to({}, { duration: totalSec });
+    if (isFull) {
+      at(bannerSec, null);
+      at(bannerAt, banner);
+    }
+    at(bannerAt + bannerSec, null);
+    tl.to({}, { duration: totalSec }, 0);
   },
 
   triggerSplitFocus: (player, durationSec = CINEMATIC_TIMING.split.focusHoldSec) => {
@@ -395,11 +412,24 @@ export const useCinematicStore = create<CinematicState>((set, get) => ({
     });
   },
 
-  startMatchFinishCinematic: (kind, onReachedBlack) => {
+  startMatchFinishCinematic: (kind, onDone) => {
     killActiveTimeline();
     killFadeTimeline();
     const token = sequenceToken;
-    const reduced = useAppStore.getState().reducedMotion;
+    const T = CINEMATIC_TIMING.matchEnd;
+    const holdSec = useAppStore.getState().reducedMotion
+      ? 0.55
+      : kind === 'victory'
+        ? T.victoryHoldSec
+        : T.defeatHoldSec;
+
+    const finish = () => {
+      if (sequenceToken !== token) return;
+      killActiveTimeline();
+      // The camera stays on its last shot behind the results card
+      set({ letterboxActive: false, liveResultText: null, skipScene: null });
+      onDone();
+    };
 
     set({
       activeSequence: kind,
@@ -407,36 +437,12 @@ export const useCinematicStore = create<CinematicState>((set, get) => ({
       defeatMoodActive: kind === 'defeat',
       splitFocusPlayer: null,
       resultOverlayVisible: false,
+      skipScene: finish,
     });
 
-    const holdSec = reduced
-      ? 0.55
-      : kind === 'victory'
-        ? CINEMATIC_TIMING.matchEnd.victoryHoldSec
-        : CINEMATIC_TIMING.matchEnd.defeatHoldSec;
-    const fadeOutSec = reduced ? 0.2 : CINEMATIC_TIMING.matchEnd.fadeToBlackSec;
-    const fadeState = { opacity: get().openingFadeOpacity };
-
-    const tl = gsap.timeline({
-      onComplete: () => {
-        if (sequenceToken !== token) return;
-        activeTimeline = null;
-        onReachedBlack();
-      },
-    });
+    const tl = gsap.timeline({ onComplete: finish });
     activeTimeline = tl;
-
     tl.to({}, { duration: holdSec });
-    tl.to(fadeState, {
-      opacity: 1,
-      duration: fadeOutSec,
-      ease: 'power2.inOut',
-      onUpdate: () => {
-        if (sequenceToken === token) {
-          set({ openingFadeOpacity: fadeState.opacity });
-        }
-      },
-    });
   },
 
   fadeFromBlackAfterReturn: () => {
@@ -525,6 +531,7 @@ export const useCinematicStore = create<CinematicState>((set, get) => ({
       letterboxActive: false,
       finalAttackFocus: null,
       liveResultText: null,
+      skipScene: null,
     }));
   },
 }));

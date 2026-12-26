@@ -8,19 +8,22 @@ export const CINEMATIC_TIMING = {
     finalRoundTotalSec: 2.45,
     bannerDurationSec: 1.75,
     finalRoundBannerSec: 2.05,
+    /** Classroom, desk, hands. Must stay under the server's MATCH_INTRO_MS */
+    fullTotalSec: 4.2,
+    /** When the hands slide in and the round title lands */
+    fullHandsSec: 2.2,
   },
   split: {
     focusHoldSec: 0.9,
   },
   roundHold: {
-    winSec: 1.35,
-    lossSec: 1.45,
+    winSec: 1.7,
+    lossSec: 1.7,
     drawSec: 1.35,
   },
   matchEnd: {
-    victoryHoldSec: 2.6,
-    defeatHoldSec: 2.75,
-    fadeToBlackSec: 0.85,
+    victoryHoldSec: 3.4,
+    defeatHoldSec: 3.6,
     fadeFromBlackSec: 0.65,
   },
   victory: {

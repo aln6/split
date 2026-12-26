@@ -3,7 +3,6 @@ import * as THREE from 'three';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Environment, useGLTF } from '@react-three/drei';
 import { FUTURE_HAND_ANCHORS } from '../game/types';
-import { createSkinMaterialBundle } from '../materials/skinMaterial';
 import { HandModel } from '../hands/HandModel';
 import type { HandId } from '../state/useHandStore';
 
@@ -226,12 +225,6 @@ function ClassroomGlbModules() {
 }
 
 function PreviewGameplayHands({ visible }: { visible: boolean }) {
-  const { gl } = useThree();
-  const anisotropy = Math.min(8, gl.capabilities.getMaxAnisotropy());
-  const materials = useMemo(() => createSkinMaterialBundle(anisotropy), [anisotropy]);
-
-  useEffect(() => () => materials.dispose(), [materials]);
-
   if (!visible) return null;
 
   return (
@@ -245,7 +238,6 @@ function PreviewGameplayHands({ visible }: { visible: boolean }) {
             side={anchor.side}
             position={anchor.position}
             rotationY={anchor.rotationY}
-            materials={materials}
             phaseOffset={idx * 1.37}
             mode="preview"
           />

@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import { Canvas } from '@react-three/fiber';
 import { SchoolDesk } from './components/SchoolDesk';
 import { ClassroomEnvironment } from './components/ClassroomEnvironment';
+import { MenuStillLife, WindowView } from './components/MenuStillLife';
+import { ImpactEffects } from './components/ImpactEffects';
 import { ClassroomLighting } from './lighting/ClassroomLighting';
 import { CameraRig } from './camera/CameraRig';
 import { HandsGroup } from '../hands/HandsGroup';
@@ -113,7 +115,10 @@ export function SplitScene() {
             <ClassroomLighting isMobile={isMobile} />
             <SchoolDesk />
             <HandsGroup />
+            <ImpactEffects />
             <ClassroomEnvironment />
+            <WindowView />
+            <MenuStillLife />
             <SceneReadySignal />
           </Suspense>
           <CameraRig />

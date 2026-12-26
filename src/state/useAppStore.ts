@@ -1,10 +1,15 @@
 import { create } from 'zustand';
-import type { CameraMode } from './useSceneStore';
 
 export type MenuScreen =
   | 'main'
-  | 'mode'
   | 'difficulty'
+  | 'onlineMenu'
+  | 'onlineNickname'
+  | 'onlineCreate'
+  | 'onlineJoin'
+  | 'onlineLobby'
+  | 'onlineQuickMatch'
+  | 'onlineMatchTransition'
   | 'howToPlay'
   | 'settings'
   | 'playing';
@@ -12,7 +17,6 @@ export type MenuScreen =
 export type GraphicsQuality = 'low' | 'medium' | 'high';
 
 interface PersistedSettings {
-  defaultCamera: CameraMode;
   graphicsQuality: GraphicsQuality;
   reducedMotion: boolean;
   masterVolume: number;
@@ -37,7 +41,6 @@ function loadSettings(): PersistedSettings {
     window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   const fallback: PersistedSettings = {
-    defaultCamera: 'seated',
     graphicsQuality: 'medium',
     reducedMotion: systemReduced,
     masterVolume: 0.85,
@@ -53,8 +56,6 @@ function loadSettings(): PersistedSettings {
     if (!raw) return fallback;
     const parsed = JSON.parse(raw) as Partial<PersistedSettings>;
     return {
-      defaultCamera:
-        parsed.defaultCamera === 'topDown' ? 'topDown' : 'seated',
       graphicsQuality:
         parsed.graphicsQuality === 'low' || parsed.graphicsQuality === 'high'
           ? parsed.graphicsQuality
@@ -95,7 +96,6 @@ interface AppState extends PersistedSettings {
   closeSettings: () => void;
   setPaused: (paused: boolean) => void;
   setEnteringMatch: (entering: boolean) => void;
-  setDefaultCamera: (camera: CameraMode) => void;
   setGraphicsQuality: (quality: GraphicsQuality) => void;
   setReducedMotion: (reduced: boolean) => void;
   setMasterVolume: (volume: number) => void;
@@ -110,7 +110,6 @@ const initialSettings = loadSettings();
 
 function persistFromState(s: AppState) {
   saveSettings({
-    defaultCamera: s.defaultCamera,
     graphicsQuality: s.graphicsQuality,
     reducedMotion: s.reducedMotion,
     masterVolume: s.masterVolume,
@@ -146,11 +145,6 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   setPaused: (isPaused) => set({ isPaused }),
   setEnteringMatch: (isEnteringMatch) => set({ isEnteringMatch }),
-
-  setDefaultCamera: (defaultCamera) => {
-    set({ defaultCamera });
-    persistFromState(get());
-  },
 
   setGraphicsQuality: (graphicsQuality) => {
     set({ graphicsQuality });

@@ -1,8 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import * as THREE from 'three';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { ContactShadows, Environment, Lightformer } from '@react-three/drei';
-import { createSkinMaterialBundle } from '../materials/skinMaterial';
 import { HandModel } from './HandModel';
 import { DESK_DIMENSIONS } from '../game/types';
 import { FingerCount, useHandStore } from '../state/useHandStore';
@@ -33,14 +32,6 @@ function PreviewCamera({ angle }: { angle: PreviewAngle }) {
 }
 
 function PreviewScene({ angle, side }: { angle: PreviewAngle; side: 'left' | 'right' }) {
-  const { gl } = useThree();
-  const materials = useMemo(
-    () => createSkinMaterialBundle(Math.min(8, gl.capabilities.getMaxAnisotropy())),
-    [gl],
-  );
-
-  useEffect(() => () => materials.dispose(), [materials]);
-
   return (
     <>
       <color attach="background" args={['#24211d']} />
@@ -76,7 +67,6 @@ function PreviewScene({ angle, side }: { angle: PreviewAngle; side: 'left' | 'ri
         side={side}
         position={[0, DESK_DIMENSIONS.topY, 0.04]}
         rotationY={0}
-        materials={materials}
         phaseOffset={0}
         mode="preview"
       />
