@@ -1,12 +1,22 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useAppStore, GraphicsQuality } from '../state/useAppStore';
 import { useGameStore, getStarterSubtitle } from '../state/useGameStore';
-import { useSceneStore, CameraMode } from '../state/useSceneStore';
+import { useMultiplayerStore } from '../state/useMultiplayerStore';
+import { useSceneStore } from '../state/useSceneStore';
 import { emitGameEvent } from '../audio/gameEvents';
 import { isHapticsSupported } from '../haptics/haptics';
 import { useCinematicStore } from '../cinematics/cinematicStore';
 import { handAnimationCoordinator } from '../hands/animationCoordinator';
-import logoImg from '../logo.png';
+import { HomeScreen } from './HomeScreen';
+import {
+  OnlineCreatePanel,
+  OnlineJoinPanel,
+  OnlineLobbyPanel,
+  OnlineMenuPanel,
+  OnlineNicknamePanel,
+  OnlineQuickMatchPanel,
+} from './OnlineMultiplayerPanels';
+import { isResumingActiveRoom } from '../online/sessionIdentity';
 import type { Difficulty } from '../game/ai';
 
 const DIFFICULTIES: readonly { id: Difficulty; title: string; desc: string; rule: string }[] = [
@@ -16,7 +26,6 @@ const DIFFICULTIES: readonly { id: Difficulty; title: string; desc: string; rule
 ];
 
 export function SettingsPanel({ onBack }: { onBack: () => void }) {
-  const defaultCamera = useAppStore((s) => s.defaultCamera);
   const graphicsQuality = useAppStore((s) => s.graphicsQuality);
   const reducedMotion = useAppStore((s) => s.reducedMotion);
   const masterVolume = useAppStore((s) => s.masterVolume);
@@ -26,7 +35,6 @@ export function SettingsPanel({ onBack }: { onBack: () => void }) {
   const muted = useAppStore((s) => s.muted);
   const hapticsEnabled = useAppStore((s) => s.hapticsEnabled);
 
-  const setDefaultCamera = useAppStore((s) => s.setDefaultCamera);
   const setGraphicsQuality = useAppStore((s) => s.setGraphicsQuality);
   const setReducedMotion = useAppStore((s) => s.setReducedMotion);
   const setMasterVolume = useAppStore((s) => s.setMasterVolume);
@@ -37,7 +45,6 @@ export function SettingsPanel({ onBack }: { onBack: () => void }) {
   const setHapticsEnabled = useAppStore((s) => s.setHapticsEnabled);
   const hapticsSupported = isHapticsSupported();
 
-  const setCameraMode = useSceneStore((s) => s.setCameraMode);
   const isFullscreen = useSceneStore((s) => s.isFullscreen);
   const setIsFullscreen = useSceneStore((s) => s.setIsFullscreen);
 
@@ -61,26 +68,6 @@ export function SettingsPanel({ onBack }: { onBack: () => void }) {
       <h2 className="menu-heading">SETTINGS</h2>
 
       <div className="settings-list">
-        <div className="settings-row">
-          <span className="settings-label">Camera View</span>
-          <div className="settings-seg">
-            {(['seated', 'topDown'] as CameraMode[]).map((cam) => (
-              <button
-                key={cam}
-                type="button"
-                className={`seg-btn${defaultCamera === cam ? ' is-active' : ''}`}
-                onClick={() => {
-                  emitGameEvent('uiClick', { kind: 'toggle' });
-                  setDefaultCamera(cam);
-                  setCameraMode(cam);
-                }}
-              >
-                {cam === 'seated' ? 'Seated' : 'Top View'}
-              </button>
-            ))}
-          </div>
-        </div>
-
         <div className="settings-row">
           <span className="settings-label">Graphics</span>
           <div className="settings-seg">
@@ -292,17 +279,24 @@ export function MenuOverlay() {
   const setScreen = useAppStore((s) => s.setScreen);
   const setPaused = useAppStore((s) => s.setPaused);
   const setEnteringMatch = useAppStore((s) => s.setEnteringMatch);
-  const defaultCamera = useAppStore((s) => s.defaultCamera);
-  const setCameraMode = useSceneStore((s) => s.setCameraMode);
   const isSceneReady = useSceneStore((s) => s.isSceneReady);
 
   const storedDifficulty = useGameStore((s) => s.difficulty);
   const [pickedDifficulty, setPickedDifficulty] = useState<Difficulty>(storedDifficulty);
+  const hasCheckedInviteRef = useRef(false);
   const activeSequence = useCinematicStore((s) => s.activeSequence);
   const menuRevealed = useCinematicStore((s) => s.menuRevealed);
   const startOpeningIfNeeded = useCinematicStore((s) => s.startOpeningIfNeeded);
   const skipOpening = useCinematicStore((s) => s.skipOpening);
   const startMatchIntro = useCinematicStore((s) => s.startMatchIntro);
+
+  useEffect(() => {
+    // Reconnect grace is only 30s, so a returning player must not wait for the 3D scene
+    if ((isSceneReady || isResumingActiveRoom()) && !hasCheckedInviteRef.current) {
+      hasCheckedInviteRef.current = true;
+      useMultiplayerStore.getState().initializeInviteFromUrl();
+    }
+  }, [isSceneReady]);
 
   useEffect(() => {
     if (isSceneReady && screen === 'main') {
@@ -330,18 +324,21 @@ export function MenuOverlay() {
     if (mode === 'pvc') {
       store.setDifficulty(diff);
     }
-    setCameraMode(defaultCamera);
     setPaused(false);
     setEnteringMatch(true);
     setScreen('playing');
 
     const starter = useGameStore.getState().roundStarter;
-    handAnimationCoordinator.runMatchIntroEntrance();
+    handAnimationCoordinator.runMatchIntroEntrance(true);
     startMatchIntro(
       {
         eyebrow: mode === 'pvc' ? `VS COMPUTER · ${diff.toUpperCase()}` : 'LOCAL TWO PLAYER',
         title: 'ROUND 1',
         subtitle: getStarterSubtitle(starter, mode),
+        versus:
+          mode === 'pvc'
+            ? { eyebrow: 'BEST OF 3', title: 'VS COMPUTER', subtitle: diff.toUpperCase() }
+            : { eyebrow: 'BEST OF 3', title: 'TWO PLAYERS', subtitle: 'PASS AND PLAY' },
       },
       () => {
         setEnteringMatch(false);
@@ -352,7 +349,7 @@ export function MenuOverlay() {
   };
 
   return (
-    <div className={`menu-backdrop${isSceneReady ? ' is-ready' : ''}`}>
+    <div className={`menu-backdrop${isSceneReady ? ' is-ready' : ''}${screen === 'main' ? ' is-home' : ''}`}>
       {activeSequence === 'opening' ? (
         <button
           type="button"
@@ -366,66 +363,10 @@ export function MenuOverlay() {
       )}
 
       {screen === 'main' && activeSequence !== 'opening' && (
-        <main className={`menu-stage${menuRevealed ? ' is-revealed' : ''}`}>
-          <div className="menu-hero">
-            <img src={logoImg} alt="SPLIT" className="menu-logo" decoding="async" />
-            <p className="menu-tagline">Two hands. One winner.</p>
-            <p className="menu-sub">The game we grew up playing.</p>
-          </div>
-
-          <nav className="menu-nav" aria-label="Main menu">
-            <button
-              type="button"
-              className="menu-btn-primary"
-              onClick={() => setScreen('mode')}
-            >
-              Play Game
-            </button>
-            <button
-              type="button"
-              className="menu-btn-ghost"
-              onClick={() => setScreen('howToPlay')}
-            >
-              How to Play
-            </button>
-            <button
-              type="button"
-              className="menu-btn-ghost"
-              onClick={() => setScreen('settings')}
-            >
-              Settings
-            </button>
-          </nav>
-        </main>
-      )}
-
-      {screen === 'mode' && (
-        <main className="menu-panel" aria-label="Game mode selection">
-          <h2 className="menu-heading">SELECT MODE</h2>
-          <div className="mode-list">
-            <button
-              type="button"
-              className="mode-item"
-              onClick={() => setScreen('difficulty')}
-            >
-              <span className="mode-item-title">Play vs Computer</span>
-              <span className="mode-item-desc">Challenge the classroom AI across three skill levels.</span>
-            </button>
-            <button
-              type="button"
-              className="mode-item"
-              onClick={() => launchMatch('local', pickedDifficulty)}
-            >
-              <span className="mode-item-title">Local Two Player</span>
-              <span className="mode-item-desc">Best of 3 · Pass and play. Classic turns: SPLIT ends your turn.</span>
-            </button>
-          </div>
-          <div className="menu-actions-row">
-            <button type="button" className="menu-btn-secondary" onClick={() => setScreen('main')}>
-              Back
-            </button>
-          </div>
-        </main>
+        <HomeScreen
+          isRevealed={menuRevealed}
+          onLocalMatch={() => launchMatch('local', pickedDifficulty)}
+        />
       )}
 
       {screen === 'difficulty' && (
@@ -455,7 +396,7 @@ export function MenuOverlay() {
           </div>
           <p className="bo3-equal-note">SPLIT rules apply equally to both players.</p>
           <div className="menu-actions-row">
-            <button type="button" className="menu-btn-secondary" onClick={() => setScreen('mode')}>
+            <button type="button" className="menu-btn-secondary" onClick={() => setScreen('main')}>
               Back
             </button>
             <button
@@ -468,6 +409,13 @@ export function MenuOverlay() {
           </div>
         </main>
       )}
+
+      {screen === 'onlineNickname' && <OnlineNicknamePanel />}
+      {screen === 'onlineMenu' && <OnlineMenuPanel />}
+      {screen === 'onlineCreate' && <OnlineCreatePanel />}
+      {screen === 'onlineJoin' && <OnlineJoinPanel />}
+      {screen === 'onlineLobby' && <OnlineLobbyPanel />}
+      {screen === 'onlineQuickMatch' && <OnlineQuickMatchPanel />}
 
       {screen === 'howToPlay' && <HowToPlayPanel onBack={() => setScreen('main')} />}
 

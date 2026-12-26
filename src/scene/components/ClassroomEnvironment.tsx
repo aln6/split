@@ -22,6 +22,22 @@ function DustMotes() {
     return { positions: pos, phases: ph };
   }, []);
 
+  // Without a sprite, points render as hard squares
+  const softDot = useMemo(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 32;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      const grad = ctx.createRadialGradient(16, 16, 0, 16, 16, 16);
+      grad.addColorStop(0, 'rgba(255,255,255,1)');
+      grad.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 32, 32);
+    }
+    return new THREE.CanvasTexture(canvas);
+  }, []);
+  useEffect(() => () => softDot.dispose(), [softDot]);
+
   useFrame((state) => {
     const pts = pointsRef.current;
     if (!pts) return;
@@ -40,12 +56,13 @@ function DustMotes() {
       <bufferGeometry>
         <bufferAttribute attach="attributes-position" count={phases.length} array={positions} itemSize={3} />
       </bufferGeometry>
-      <pointsMaterial color="#fff0cf" size={0.014} transparent opacity={0.4} depthWrite={false} sizeAttenuation />
+      <pointsMaterial map={softDot} color="#fff0cf" size={0.014} transparent opacity={0.4} depthWrite={false} sizeAttenuation />
     </points>
   );
 }
 
 function SunShafts() {
+  const isMenu = useAppStore((s) => s.screen !== 'playing');
   const shaftTex = useMemo(() => {
     const canvas = document.createElement('canvas');
     canvas.width = 128;
@@ -72,7 +89,7 @@ function SunShafts() {
           <meshBasicMaterial
             map={shaftTex}
             transparent
-            opacity={0.055}
+            opacity={isMenu ? 0.13 : 0.055}
             depthWrite={false}
             blending={THREE.AdditiveBlending}
             side={THREE.DoubleSide}
@@ -134,14 +151,13 @@ export function ClassroomEnvironment() {
 
     exterior.scene.traverse((obj) => {
       if (obj instanceof THREE.Mesh) {
-        obj.castShadow = true;
-        obj.receiveShadow = true;
+        // Palms and shrubs sit between the sun and the window: casting would black out the desk
+        obj.castShadow = false;
+        obj.receiveShadow = false;
         const mat = obj.material;
         if (mat instanceof THREE.MeshStandardMaterial) {
-          if (mat.name.includes('ShrubGreen')) {
-            mat.color.set('#1c3312');
-            mat.roughness = 0.94;
-          }
+          // The painted grove behind the palms replaces these faceted bushes
+          if (mat.name.includes('ShrubGreen')) obj.visible = false;
           if (mat.alphaMap === null && mat.map) {
             mat.alphaTest = 0.4;
             mat.side = THREE.DoubleSide;

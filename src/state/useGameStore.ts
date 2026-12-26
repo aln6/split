@@ -3,10 +3,12 @@ import {
   applyMove,
   createInitialGameState,
   DEFAULT_RULES_CONFIG,
+  GameMove,
   GameState,
   getOpponent,
   getValidSplitOptions,
   HandId,
+  HandState,
   isHandActive,
   PLAYER_HAND_IDS,
   PlayerId,
@@ -22,17 +24,25 @@ import { useAppStore } from './useAppStore';
 import { useCinematicStore } from '../cinematics/cinematicStore';
 import { CINEMATIC_TIMING } from '../cinematics/cinematicConfig';
 
-export type GameMode = 'pvc' | 'local';
+export type GameMode = 'pvc' | 'local' | 'online';
 
 export const AI_TIMING = {
   minDelayMs: 520,
   maxDelayMs: 1120,
 } as const;
 
+type OnlineMoveHandler = (move: GameMove) => void;
+let onlineMoveHandler: OnlineMoveHandler | null = null;
+
+export function registerOnlineMoveHandler(handler: OnlineMoveHandler | null): void {
+  onlineMoveHandler = handler;
+}
+
 interface GameStoreState extends GameState {
   gameMode: GameMode;
   difficulty: Difficulty;
   isAiThinking: boolean;
+  isOnlineMovePending: boolean;
   lastAiDecision: AiDecisionResult | null;
   hoveredHandId: HandId | null;
   matchGeneration: number;
@@ -40,6 +50,8 @@ interface GameStoreState extends GameState {
   scores: { player1: number; player2: number };
   roundStarter: PlayerId;
   matchWinner: PlayerId | null;
+  /** Local matches: the end scene has finished and the results card is up */
+  isMatchResultOpen: boolean;
   isRoundTransitioning: boolean;
   roundBannerText: string | null;
   splitFeedbackText: string | null;
@@ -56,6 +68,42 @@ interface GameStoreState extends GameState {
   exitToMainMenu: () => void;
   cancelPendingAi: () => void;
   scheduleComputerTurnIfNeeded: () => void;
+
+  // Authoritative online bridge mutations
+  setOnlineMovePending: (pending: boolean) => void;
+  setOnlineAnimationLock: (locked: boolean) => void;
+  setOnlineSplitFeedback: (text: string | null) => void;
+  commitOnlineVisualHands: (hands: Record<HandId, HandState>) => void;
+  applyOnlineMatchSnapshot: (params: {
+    game: GameState;
+    roundNumber: number;
+    roundStarter: PlayerId;
+    scores: { player1: number; player2: number };
+    matchWinner: PlayerId | null;
+    isRoundTransitioning: boolean;
+  }) => void;
+  syncOnlineAuthorityMetadata: (params: {
+    currentPlayer: PlayerId;
+    status: GameState['status'];
+    winner: PlayerId | null;
+    turnNumber: number;
+    scores: { player1: number; player2: number };
+    matchWinner: PlayerId | null;
+    isRoundTransitioning: boolean;
+  }) => void;
+  applyOnlineMoveOutcome: (params: {
+    game: GameState;
+    scores: { player1: number; player2: number };
+    matchWinner: PlayerId | null;
+  }) => void;
+  applyOnlineTurnTimeout: (params: {
+    nextPlayer: PlayerId;
+    turnNumber: number;
+  }) => void;
+  applyOnlineMatchEnded: (params: {
+    winner: PlayerId;
+    scores: { player1: number; player2: number };
+  }) => void;
 }
 
 let aiThinkingTimer: ReturnType<typeof setTimeout> | null = null;
@@ -121,6 +169,7 @@ export const useGameStore = create<GameStoreState>((set, get) => {
       scores: { player1: 0, player2: 0 },
       roundStarter: starter,
       matchWinner: null,
+      isMatchResultOpen: false,
       isRoundTransitioning: false,
       roundBannerText: null,
       splitFeedbackText: null,
@@ -142,7 +191,11 @@ export const useGameStore = create<GameStoreState>((set, get) => {
           cur.gameMode === 'pvc'
             ? `YOU ${cur.scores.player1} — ${cur.scores.player2} COMPUTER`
             : `P1 ${cur.scores.player1} — ${cur.scores.player2} P2`;
-        cinematics.showLiveResult('ROUND DRAW', sub);
+        cinematics.showLiveResult('ROUND DRAW', sub, {
+          tone: 'neutral',
+          variant: 'roundResult',
+          holdDurationMs: 1250,
+        });
       }
       cinematics.transitionToRoundOutcome('draw');
 
@@ -205,7 +258,11 @@ export const useGameStore = create<GameStoreState>((set, get) => {
               ? 'MATCH WON'
               : 'MATCH LOST'
             : `${wonByP1 ? 'PLAYER 1' : 'PLAYER 2'} WINS`;
-        cinematics.showLiveResult(title, `FINAL SCORE: ${nextScores.player1} — ${nextScores.player2}`);
+        cinematics.showLiveResult(title, `FINAL SCORE: ${nextScores.player1} — ${nextScores.player2}`, {
+          tone: isDefeat ? 'loss' : 'win',
+          variant: 'matchResult',
+          holdDurationMs: isDefeat ? 2750 : 2600,
+        });
       }
 
       set({
@@ -222,12 +279,10 @@ export const useGameStore = create<GameStoreState>((set, get) => {
         winner: roundWinner,
         turnNumber: nextState.turnNumber,
       });
-      if (!isDefeat) {
-        handAnimationCoordinator.runVictoryGesture(roundWinner);
-      }
+      handAnimationCoordinator.runMatchEndGesture(roundWinner);
       cinematics.startMatchFinishCinematic(isDefeat ? 'defeat' : 'victory', () => {
         if (get().matchGeneration !== token) return;
-        exitToMainMenuInternal(true);
+        set({ isMatchResultOpen: true });
       });
       return;
     }
@@ -243,7 +298,11 @@ export const useGameStore = create<GameStoreState>((set, get) => {
         cur.gameMode === 'pvc'
           ? `YOU ${nextScores.player1} — ${nextScores.player2} COMPUTER`
           : `P1 ${nextScores.player1} — ${nextScores.player2} P2`;
-      cinematics.showLiveResult(title, sub);
+      cinematics.showLiveResult(title, sub, {
+        tone: isDefeat ? 'loss' : 'win',
+        variant: 'roundResult',
+        holdDurationMs: isDefeat ? 1350 : 1250,
+      });
     }
 
     cinematics.transitionToRoundOutcome(isDefeat ? 'defeat' : 'victory');
@@ -356,6 +415,7 @@ export const useGameStore = create<GameStoreState>((set, get) => {
       attackerId,
       targetId,
       timeScale: slowScale,
+      isKnockout: nextTargetCount === 0,
       onContact: () => {
         if (get().matchGeneration !== token) return;
         set({ hands: nextState.hands });
@@ -382,12 +442,17 @@ export const useGameStore = create<GameStoreState>((set, get) => {
             const p1 = cur.scores.player1;
             const p2 = cur.scores.player2;
             const sub = cur.gameMode === 'pvc' ? `YOU ${p1} — ${p2} COMPUTER` : `P1 ${p1} — ${p2} P2`;
-            useCinematicStore.getState().showLiveResult('ROUND DRAW', sub);
+            useCinematicStore.getState().showLiveResult('ROUND DRAW', sub, {
+              tone: 'neutral',
+              variant: 'roundResult',
+              holdDurationMs: 3250,
+            });
           } else if (nextState.winner) {
             const rw = nextState.winner;
             const p1 = cur.scores.player1 + (rw === 'player1' ? 1 : 0);
             const p2 = cur.scores.player2 + (rw === 'player2' ? 1 : 0);
             const isMatchEnd = (rw === 'player1' ? p1 : p2) >= 2;
+            const tone = rw === 'player1' || cur.gameMode === 'local' ? 'win' : 'loss';
             const title = isMatchEnd
               ? cur.gameMode === 'pvc'
                 ? rw === 'player1'
@@ -404,7 +469,17 @@ export const useGameStore = create<GameStoreState>((set, get) => {
               : cur.gameMode === 'pvc'
                 ? `YOU ${p1} — ${p2} COMPUTER`
                 : `P1 ${p1} — ${p2} P2`;
-            useCinematicStore.getState().showLiveResult(title, sub);
+            useCinematicStore.getState().showLiveResult(title, sub, {
+              tone,
+              variant: isMatchEnd ? 'matchResult' : 'roundResult',
+              holdDurationMs: isMatchEnd
+                ? tone === 'loss'
+                  ? 4700
+                  : 4550
+                : tone === 'loss'
+                  ? 3350
+                  : 3250,
+            });
           }
         }
       },
@@ -477,7 +552,11 @@ export const useGameStore = create<GameStoreState>((set, get) => {
         if (get().matchGeneration !== token) return;
         set({ hands: nextState.hands });
         useCinematicStore.getState().triggerImpactShake();
-        useCinematicStore.getState().showLiveResult('SPLIT', '');
+        useCinematicStore.getState().showLiveResult('SPLIT', '', {
+          tone: 'neutral',
+          variant: 'split',
+          holdDurationMs: 1220,
+        });
         emitGameEvent('splitPalmContact', { player: actingPlayer, left, right });
         emitGameEvent('fingerTransition', {
           handId: leftId,
@@ -627,6 +706,7 @@ export const useGameStore = create<GameStoreState>((set, get) => {
     gameMode: 'pvc',
     difficulty: 'medium',
     isAiThinking: false,
+    isOnlineMovePending: false,
     lastAiDecision: null,
     hoveredHandId: null,
     matchGeneration: 0,
@@ -634,6 +714,7 @@ export const useGameStore = create<GameStoreState>((set, get) => {
     scores: { player1: 0, player2: 0 },
     roundStarter: initialStarter,
     matchWinner: null,
+    isMatchResultOpen: false,
     isRoundTransitioning: false,
     roundBannerText: null,
     splitFeedbackText: null,
@@ -643,6 +724,101 @@ export const useGameStore = create<GameStoreState>((set, get) => {
     cancelPendingAi: () => {
       clearAiTimer();
       set({ isAiThinking: false });
+    },
+
+    setOnlineMovePending: (pending) => set({ isOnlineMovePending: pending }),
+    setOnlineAnimationLock: (locked) => set({ isTransitioning: locked }),
+    setOnlineSplitFeedback: (text) => set({ splitFeedbackText: text }),
+    commitOnlineVisualHands: (hands) => set({ hands }),
+
+    applyOnlineMatchSnapshot: ({
+      game,
+      roundNumber,
+      roundStarter,
+      scores,
+      matchWinner,
+      isRoundTransitioning,
+    }) => {
+      clearAiTimer();
+      clearRoundTimers();
+      set((state) => ({
+        ...game,
+        gameMode: 'online',
+        isAiThinking: false,
+        isOnlineMovePending: false,
+        lastAiDecision: null,
+        hoveredHandId: null,
+        matchGeneration: state.matchGeneration + 1,
+        roundNumber,
+        scores,
+        roundStarter,
+        matchWinner,
+        isRoundTransitioning,
+        roundBannerText: null,
+        splitFeedbackText: null,
+        isTransitioning: false,
+      }));
+    },
+
+    syncOnlineAuthorityMetadata: ({
+      currentPlayer,
+      status,
+      winner,
+      turnNumber,
+      scores,
+      matchWinner,
+      isRoundTransitioning,
+    }) => {
+      set({
+        currentPlayer,
+        status,
+        winner,
+        turnNumber,
+        scores,
+        matchWinner,
+        isRoundTransitioning,
+        isOnlineMovePending: false,
+      });
+    },
+
+    applyOnlineMoveOutcome: ({ game, scores, matchWinner }) => {
+      set({
+        ...game,
+        scores,
+        matchWinner,
+        isTransitioning: false,
+        isOnlineMovePending: false,
+        hoveredHandId: null,
+        isRoundTransitioning: game.status !== 'playing' && matchWinner === null,
+      });
+    },
+
+    applyOnlineTurnTimeout: ({ nextPlayer, turnNumber }) => {
+      set({
+        currentPlayer: nextPlayer,
+        turnNumber,
+        selectedHandId: null,
+        targetHandId: null,
+        interactionMode: 'idle',
+        hoveredHandId: null,
+        isOnlineMovePending: false,
+      });
+    },
+
+    applyOnlineMatchEnded: ({ winner, scores }) => {
+      set({
+        status: 'won',
+        winner,
+        matchWinner: winner,
+        scores,
+        isTransitioning: false,
+        isRoundTransitioning: true,
+        isOnlineMovePending: false,
+        selectedHandId: null,
+        targetHandId: null,
+        interactionMode: 'idle',
+        hoveredHandId: null,
+      });
     },
 
     setGameMode: (mode) => {
@@ -662,6 +838,7 @@ export const useGameStore = create<GameStoreState>((set, get) => {
         scores: { player1: 0, player2: 0 },
         roundStarter: starter,
         matchWinner: null,
+        isMatchResultOpen: false,
         isRoundTransitioning: false,
         roundBannerText: null,
         splitFeedbackText: null,
@@ -685,6 +862,7 @@ export const useGameStore = create<GameStoreState>((set, get) => {
         scores: { player1: 0, player2: 0 },
         roundStarter: starter,
         matchWinner: null,
+        isMatchResultOpen: false,
         isRoundTransitioning: false,
         roundBannerText: null,
         splitFeedbackText: null,
@@ -696,7 +874,7 @@ export const useGameStore = create<GameStoreState>((set, get) => {
     clearSelection: () => {
       const state = get();
       if (state.status !== 'playing' || state.isTransitioning) return;
-      if (state.gameMode === 'pvc' && state.currentPlayer === 'player2') return;
+      if (state.gameMode !== 'local' && state.currentPlayer === 'player2') return;
       if (state.selectedHandId === null && state.interactionMode === 'idle') return;
       set({
         selectedHandId: null,
@@ -714,11 +892,12 @@ export const useGameStore = create<GameStoreState>((set, get) => {
         state.isTransitioning ||
         state.isRoundTransitioning ||
         state.matchWinner !== null ||
-        state.isAiThinking
+        state.isAiThinking ||
+        state.isOnlineMovePending
       ) {
         return;
       }
-      if (state.gameMode === 'pvc' && state.currentPlayer === 'player2') return;
+      if (state.gameMode !== 'local' && state.currentPlayer === 'player2') return;
 
       const clicked = state.hands[id];
       if (!clicked) return;
@@ -744,6 +923,15 @@ export const useGameStore = create<GameStoreState>((set, get) => {
       }
 
       if (state.interactionMode === 'targeting' && state.selectedHandId !== null) {
+        if (state.gameMode === 'online') {
+          onlineMoveHandler?.({
+            type: 'attack',
+            player: state.currentPlayer,
+            attackerId: state.selectedHandId,
+            targetId: id,
+          });
+          return;
+        }
         executeAttackMove(state.selectedHandId, id);
       }
     },
@@ -757,19 +945,31 @@ export const useGameStore = create<GameStoreState>((set, get) => {
         state.isTransitioning ||
         state.isRoundTransitioning ||
         state.matchWinner !== null ||
-        state.isAiThinking
+        state.isAiThinking ||
+        state.isOnlineMovePending
       ) {
         return;
       }
-      if (state.gameMode === 'pvc' && state.currentPlayer === 'player2') return;
+      if (state.gameMode !== 'local' && state.currentPlayer === 'player2') return;
 
       const [option] = getValidSplitOptions(state);
       if (!option) return;
+
+      if (state.gameMode === 'online') {
+        onlineMoveHandler?.({
+          type: 'split',
+          player: state.currentPlayer,
+          left: option.left,
+          right: option.right,
+        });
+        return;
+      }
 
       executeSplitMove(option.left, option.right);
     },
 
     restartMatch: () => {
+      if (get().gameMode === 'online') return;
       clearAiTimer();
       clearRoundTimers();
       handAnimationCoordinator.cancelAll();
@@ -796,6 +996,7 @@ export const useGameStore = create<GameStoreState>((set, get) => {
           scores: { player1: 0, player2: 0 },
           roundStarter: starter,
           matchWinner: null,
+          isMatchResultOpen: false,
           isRoundTransitioning: false,
           roundBannerText: null,
           splitFeedbackText: null,

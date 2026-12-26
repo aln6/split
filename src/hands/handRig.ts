@@ -39,21 +39,9 @@ function tuneV2Material(mat: THREE.Material): THREE.Material {
   if (!(mat instanceof THREE.MeshStandardMaterial)) return mat;
   const name = mat.name || '';
 
-  if (name.includes('HandNails')) {
-    // Replace with clean warm keratin MeshStandardMaterial to eliminate purple-blue tint
-    return new THREE.MeshStandardMaterial({
-      name: 'HandNails_Warm',
-      color: new THREE.Color('#d69c84'),
-      roughness: 0.46,
-      metalness: 0.0,
-      envMapIntensity: 0.28,
-      side: THREE.DoubleSide,
-    });
-  }
-
   const cloned = mat.clone();
   if (name.includes('HandSkin')) {
-    cloned.envMapIntensity = 0.42;
+    cloned.envMapIntensity = 0.8;
     if (cloned instanceof THREE.MeshPhysicalMaterial) {
       cloned.sheen = 0.16;
       cloned.sheenRoughness = 0.82;
@@ -64,8 +52,11 @@ function tuneV2Material(mat: THREE.Material): THREE.Material {
   }
 
   if (name.includes('UniformSleeve')) {
-    cloned.envMapIntensity = 0.45;
-    cloned.roughness = 0.88;
+    cloned.envMapIntensity = 0.7;
+    // Vertex alpha fades the upper arm out where no body is modelled
+    cloned.transparent = true;
+    cloned.depthWrite = true;
+    cloned.side = THREE.FrontSide;
     if (cloned instanceof THREE.MeshPhysicalMaterial) {
       cloned.sheen = 0.22;
       cloned.sheenRoughness = 0.88;
@@ -81,11 +72,8 @@ function tuneV2Material(mat: THREE.Material): THREE.Material {
  */
 export function buildHandRigInstance(
   sourceScene: THREE.Object3D,
-  _skinMaterial: THREE.Material,
-  _sleeveMaterial: THREE.Material,
-  _nailMaterial: THREE.Material,
-  _buttonMaterial: THREE.Material,
   side: 'left' | 'right',
+  seat: 'near' | 'far' = 'near',
 ): HandRigInstance {
   const root = SkeletonUtils.clone(sourceScene);
   root.updateMatrixWorld(true);
@@ -94,7 +82,15 @@ export function buildHandRigInstance(
   const boneMap = new Map<string, THREE.Bone>();
   const clonedMaterials = new Set<THREE.Material>();
 
+  // Near arms run straight out of frame; far arms bend up towards the opponent's shoulders
+  const unusedSleeve = seat === 'near' ? 'SleeveFar' : 'SleeveNear';
+  const unused: THREE.Object3D[] = [];
+
   root.traverse((obj) => {
+    if (obj.name.startsWith(unusedSleeve)) {
+      unused.push(obj);
+      return;
+    }
     if (obj instanceof THREE.SkinnedMesh) {
       if (!primarySkinnedMesh) {
         primarySkinnedMesh = obj;
@@ -123,6 +119,9 @@ export function buildHandRigInstance(
       }
     }
   });
+
+  // Removed, not hidden: invisible meshes still catch pointer raycasts
+  unused.forEach((obj) => obj.removeFromParent());
 
   if (!primarySkinnedMesh) {
     throw new Error(`No SkinnedMesh found in ${side} hand GLTF`);
@@ -193,11 +192,13 @@ function updateBoneEntry(
   targetCurl: number,
   targetSplay: number,
   smooth: number,
+  /** Applied on top without smoothing, so impacts stay sharp */
+  impulse = 0,
 ) {
   entry.currentCurl = THREE.MathUtils.lerp(entry.currentCurl, targetCurl, smooth);
   entry.currentSplay = THREE.MathUtils.lerp(entry.currentSplay, targetSplay, smooth);
 
-  _qCurl.setFromAxisAngle(entry.curlAxis, entry.currentCurl);
+  _qCurl.setFromAxisAngle(entry.curlAxis, entry.currentCurl + impulse);
   _qSplay.setFromAxisAngle(entry.splayAxis, entry.currentSplay);
   _qTarget.copy(entry.restQuat).multiply(_qSplay).multiply(_qCurl);
   entry.bone.quaternion.copy(_qTarget);
@@ -213,8 +214,11 @@ export function updateHandRigPose(
   idlePhase: number,
   idleAmount: number,
   dt: number,
+  jolt = 0,
+  clap = 0,
 ) {
-  const smooth = 1 - Math.exp(-10 * Math.min(dt, 0.05));
+  // The clap already eases on its own timeline: follow it closely so the palms arrive flat
+  const smooth = 1 - Math.exp(-(10 + 30 * clap) * Math.min(dt, 0.05));
   // Left hand (from right_hand_v2.glb) splays outward with +Z; Right hand mirrors with -Z
   const splaySign = side === 'left' ? 1 : -1;
 
@@ -229,6 +233,8 @@ export function updateHandRigPose(
     const fname = fingerNames[i];
     const target = pose[fname];
     const chain = rig.fingers[fname];
+    // Outer fingers give a little more than the index
+    const flex = jolt * (fname === 'thumb' ? 0.12 : 0.26 + i * 0.05);
     const phaseMicro = Math.sin(idlePhase * 1.1 + i * 0.45) * 0.015 * idleAmount;
 
     updateBoneEntry(
@@ -236,6 +242,7 @@ export function updateHandRigPose(
       target.proximal + (fname === 'thumb' ? 0 : fingerIdle * 0.5 + phaseMicro),
       target.splay * splaySign,
       smooth,
+      flex,
     );
     if (fname === 'pinky' && rig.pinkyMetacarpal) {
       updateBoneEntry(
@@ -245,7 +252,7 @@ export function updateHandRigPose(
         smooth,
       );
     }
-    updateBoneEntry(chain.intermediate, target.intermediate + phaseMicro, 0, smooth);
-    updateBoneEntry(chain.distal, target.distal + phaseMicro * 0.5, 0, smooth);
+    updateBoneEntry(chain.intermediate, target.intermediate + phaseMicro, 0, smooth, flex * 0.7);
+    updateBoneEntry(chain.distal, target.distal + phaseMicro * 0.5, 0, smooth, flex * 0.4);
   }
 }
