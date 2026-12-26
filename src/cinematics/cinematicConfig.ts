@@ -1,7 +1,15 @@
 export const CINEMATIC_TIMING = {
   opening: {
     fadeFromBlackSec: 1.1,
-    totalSec: 5.8,
+    /** Cut to the carving on our bench */
+    benchAt: 2.3,
+    /** Cut to the empty desk; the hands slide in */
+    handsAt: 4.3,
+    /** The strike starts here and lands about a third of a second later */
+    strikeAt: 5.75,
+    /** Everything but the logo goes dark */
+    blackoutAt: 7.3,
+    totalSec: 8.5,
   },
   matchIntro: {
     totalSec: 2.15,

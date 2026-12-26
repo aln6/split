@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import * as THREE from 'three';
 import { useGLTF, useTexture } from '@react-three/drei';
 import { useAppStore } from '../../state/useAppStore';
+import { useCinematicStore } from '../../cinematics/cinematicStore';
 
 const PROPS_URL = '/models/classroom/menu_props.glb';
 const VIEW_URL = '/models/classroom/window_view.jpg';
@@ -22,6 +23,7 @@ export function WindowView() {
 export function MenuStillLife() {
   const { scene } = useGLTF(PROPS_URL);
   const isPlaying = useAppStore((s) => s.screen === 'playing');
+  const isDuel = useCinematicStore((s) => s.openingBeat === 'hands' || s.openingBeat === 'logo');
 
   useEffect(() => {
     scene.traverse((obj) => {
@@ -32,7 +34,7 @@ export function MenuStillLife() {
     });
   }, [scene]);
 
-  return <primitive object={scene} visible={!isPlaying} />;
+  return <primitive object={scene} visible={!isPlaying && !isDuel} />;
 }
 
 useGLTF.preload(PROPS_URL);

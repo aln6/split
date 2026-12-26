@@ -3,6 +3,7 @@ import gsap from 'gsap';
 import { CINEMATIC_TIMING, OPENING_SEEN_STORAGE_KEY } from './cinematicConfig';
 import { useAppStore } from '../state/useAppStore';
 import { handAnimationCoordinator } from '../hands/animationCoordinator';
+import { emitGameEvent } from '../audio/gameEvents';
 
 import type { HandId } from '../game/rules';
 
@@ -50,8 +51,12 @@ export interface LiveResultText {
   holdDurationMs: number;
 }
 
+/** The four beats of the opening film */
+export type OpeningBeat = 'classroom' | 'bench' | 'hands' | 'logo';
+
 interface CinematicState {
   activeSequence: CinematicSequence;
+  openingBeat: OpeningBeat | null;
   openingFadeOpacity: number;
   menuRevealed: boolean;
   introBanner: IntroBanner | null;
@@ -137,6 +142,7 @@ function markOpeningSeen() {
 
 export const useCinematicStore = create<CinematicState>((set, get) => ({
   activeSequence: 'none',
+  openingBeat: null,
   openingFadeOpacity: 0,
   menuRevealed: true,
   introBanner: null,
@@ -168,6 +174,7 @@ export const useCinematicStore = create<CinematicState>((set, get) => ({
 
     set({
       activeSequence: 'opening',
+      openingBeat: 'classroom',
       openingFadeOpacity: 1,
       menuRevealed: false,
       introBanner: null,
@@ -184,37 +191,82 @@ export const useCinematicStore = create<CinematicState>((set, get) => ({
       onComplete: () => {
         if (sequenceToken !== token) return;
         activeTimeline = null;
-        set({
-          activeSequence: 'none',
-          openingFadeOpacity: 0,
-          menuRevealed: true,
-        });
+        handAnimationCoordinator.cancelAll();
+        set({ activeSequence: 'none', openingBeat: null });
+        // The home screen comes up out of the dark
+        get().fadeFromBlackAfterReturn();
       },
     });
     activeTimeline = tl;
+    const T = CINEMATIC_TIMING.opening;
+    const beat = (sec: number, openingBeat: OpeningBeat, run?: () => void) =>
+      tl.call(
+        () => {
+          if (sequenceToken !== token) return;
+          set({ openingBeat });
+          run?.();
+        },
+        [],
+        sec,
+      );
+    handAnimationCoordinator.hideHands();
+    beat(T.benchAt, 'bench');
+    beat(T.handsAt, 'hands', () => handAnimationCoordinator.runMatchIntroEntrance());
+    tl.call(
+      () => {
+        if (sequenceToken !== token) return;
+        handAnimationCoordinator.runAttackSequence({
+          attackerId: 'player-right',
+          targetId: 'opponent-left',
+          timeScale: 0.8,
+          onContact: () => {
+            if (sequenceToken !== token) return;
+            set({ openingBeat: 'logo' });
+            emitGameEvent('physicalContact', {
+              attackerId: 'player-right',
+              targetId: 'opponent-left',
+              nextTargetCount: 0,
+            });
+          },
+          onComplete: () => {},
+        });
+      },
+      [],
+      T.strikeAt,
+    );
 
     tl.to(fadeState, {
       opacity: 0,
-      duration: CINEMATIC_TIMING.opening.fadeFromBlackSec,
+      duration: T.fadeFromBlackSec,
       ease: 'power2.out',
       onUpdate: () => {
         if (sequenceToken === token) {
           set({ openingFadeOpacity: fadeState.opacity });
         }
       },
-    });
-    tl.to({}, { duration: Math.max(0.5, CINEMATIC_TIMING.opening.totalSec - CINEMATIC_TIMING.opening.fadeFromBlackSec) });
+    }, 0);
+    tl.to(
+      fadeState,
+      {
+        opacity: 1,
+        duration: 0.45,
+        ease: 'power2.inOut',
+        onUpdate: () => {
+          if (sequenceToken === token) set({ openingFadeOpacity: fadeState.opacity });
+        },
+      },
+      T.blackoutAt,
+    );
+    tl.to({}, { duration: T.totalSec }, 0);
   },
 
   skipOpening: () => {
     if (get().activeSequence !== 'opening') return;
     killActiveTimeline();
     markOpeningSeen();
-    set({
-      activeSequence: 'none',
-      openingFadeOpacity: 0,
-      menuRevealed: true,
-    });
+    handAnimationCoordinator.cancelAll();
+    set({ activeSequence: 'none', openingBeat: null });
+    get().fadeFromBlackAfterReturn();
   },
 
   startMatchIntro: (banner, onComplete, kind = 'matchIntro', canSkip = true) => {
@@ -273,7 +325,8 @@ export const useCinematicStore = create<CinematicState>((set, get) => ({
       resultOverlayVisible: false,
       defeatMoodActive: false,
       splitFocusPlayer: null,
-      letterboxActive: true,
+      // The match opens full frame; bars are for the big moments
+      letterboxActive: !isFull,
       finalAttackFocus: null,
       liveResultText: null,
       skipScene: canSkip
@@ -521,6 +574,7 @@ export const useCinematicStore = create<CinematicState>((set, get) => ({
     }
     set((state) => ({
       activeSequence: 'none',
+      openingBeat: null,
       openingFadeOpacity: preserveBlackFade ? state.openingFadeOpacity : 0,
       menuRevealed: true,
       introBanner: null,

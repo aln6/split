@@ -503,3 +503,151 @@
   .brand-mark { justify-self: start; }
   .hud-top-actions { justify-self: end; }
 }
+
+/* ------------------------------------------------------------ opening film -- */
+.opening-titles {
+  position: fixed;
+  inset: 0;
+  /* Above the blackout, below the Skip button */
+  z-index: 62;
+  pointer-events: none;
+}
+
+.opening-vignette {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at 50% 48%, rgba(20, 9, 4, 0) 38%, rgba(20, 9, 4, 0.62) 100%);
+}
+
+.opening-vignette::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: rgba(20, 9, 4, 0.62);
+  opacity: 0;
+  transition: opacity 0.3s ease-out;
+}
+
+.opening-vignette.is-dim::after { opacity: 1; }
+
+.opening-caption {
+  position: absolute;
+  left: clamp(24px, 6vw, 88px);
+  bottom: clamp(40px, 11vh, 104px);
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(2rem, 4.2vw, 3.5rem);
+  font-weight: 700;
+  line-height: 1.1;
+  color: #fbf0d8;
+  text-shadow: 0 2px 18px rgba(20, 9, 4, 0.7);
+  animation: opening-caption 1.95s 0.15s both;
+}
+
+@keyframes opening-caption {
+  0% { opacity: 0; transform: translateY(14px); animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1); }
+  28%, 82% { opacity: 1; transform: none; }
+  100% { opacity: 0; }
+}
+
+.opening-logo {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: min(70vw, 620px, 128vh);
+  aspect-ratio: 1200 / 534;
+  translate: -50% -50%;
+  visibility: hidden;
+}
+
+.opening-logo img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.opening-logo-left { transform-origin: 38% 90%; }
+.opening-logo-right { transform-origin: 80% 90%; }
+
+.opening-logo.is-struck {
+  visibility: visible;
+  animation: opening-logo-hit 0.34s cubic-bezier(0.16, 1, 0.3, 1) both, opening-logo-out 0.35s 1.95s ease-in forwards;
+}
+
+.opening-logo.is-struck .opening-logo-left { animation: opening-logo-left 0.62s 0.22s cubic-bezier(0.2, 1.5, 0.4, 1) both; }
+.opening-logo.is-struck .opening-logo-right { animation: opening-logo-right 0.62s 0.22s cubic-bezier(0.2, 1.5, 0.4, 1) both; }
+.opening-logo.is-struck .opening-logo-crack { animation: opening-logo-crack 0.22s 0.2s ease-out both; }
+
+@keyframes opening-logo-hit {
+  from { opacity: 0; transform: scale(1.5); }
+}
+
+/* Closed and upright until the crack runs through it */
+@keyframes opening-logo-left {
+  from { transform: translateX(4%) rotate(5deg); }
+}
+
+@keyframes opening-logo-right {
+  from { transform: translateX(-7%) rotate(-7deg); }
+}
+
+@keyframes opening-logo-crack {
+  from { clip-path: inset(0 0 100% 0); }
+  to { clip-path: inset(0 0 0 0); }
+}
+
+@keyframes opening-logo-out {
+  to { opacity: 0; }
+}
+
+@media (max-width: 768px) {
+  .opening-caption {
+    left: 0;
+    right: 0;
+    bottom: calc(96px + var(--safe-bottom));
+    text-align: center;
+  }
+
+  .opening-logo { width: 84vw; }
+}
+
+/* Phones keep the whole picture */
+@media (max-width: 768px), (orientation: portrait), (max-height: 520px) {
+  .cinematic-letterbox-top,
+  .cinematic-letterbox-bottom { display: none; }
+}
+
+/* Phones: titles sit low, clear of the hands, on a soft shadow */
+@media (orientation: portrait) and (max-width: 768px), (max-height: 520px) {
+  .cinematic-typo-stage,
+  .cinematic-typo-stage.is-variant-split {
+    top: auto;
+    bottom: calc(92px + var(--safe-bottom));
+  }
+
+  .cinematic-typo-stage::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: -110px 0 calc(-92px - var(--safe-bottom));
+    background: linear-gradient(180deg, rgba(20, 9, 4, 0) 0%, rgba(20, 9, 4, 0.78) 55%, rgba(20, 9, 4, 0.88) 100%);
+    animation:
+      cinematicFadeIn 0.3s ease-out both,
+      cinematic-shade-out 0.3s var(--typo-exit-delay, 2500ms) ease-in forwards;
+  }
+
+  .cinematic-typo-sub { font-size: 0.9375rem; }
+  .cinematic-typo-eyebrow { font-size: 0.875rem; }
+}
+
+@media (max-height: 520px) {
+  .cinematic-typo-stage,
+  .cinematic-typo-stage.is-variant-split { bottom: calc(18px + var(--safe-bottom)); }
+
+  .cinematic-typo-stage::before { inset: -56px 0 calc(-18px - var(--safe-bottom)); }
+}
+
+@keyframes cinematic-shade-out {
+  to { opacity: 0; }
+}
