@@ -29,6 +29,12 @@ export interface HandModelProps {
 
 const HAND_SCALE = 1.05;
 
+/**
+ * What a tap has to land in: fingertips to the end of the visible sleeve, with room for
+ * a thumb on either side. Stops short of the middle of the desk, where facing hands meet.
+ */
+const TAP_AREA = { width: 0.33, height: 0.08, tipZ: -0.2, sleeveZ: 0.8 };
+
 export function HandModel({
   handId,
   side,
@@ -284,6 +290,11 @@ export function HandModel({
       <group rotation={baseEuler} scale={HAND_SCALE}>
         <primitive object={rig.root} />
       </group>
+
+      <mesh name="tap-area" position={[0, 0, (TAP_AREA.tipZ + TAP_AREA.sleeveZ) / 2]}>
+        <boxGeometry args={[TAP_AREA.width, TAP_AREA.height, TAP_AREA.sleeveZ - TAP_AREA.tipZ]} />
+        <meshBasicMaterial colorWrite={false} depthWrite={false} />
+      </mesh>
 
       {showRing && (
         <mesh

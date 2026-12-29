@@ -98,6 +98,8 @@ export function buildHandRigInstance(
       obj.castShadow = true;
       obj.receiveShadow = true;
       obj.frustumCulled = false;
+      // Taps go to the hand's own tap area: this outline is thin, and slow to test
+      obj.raycast = () => {};
 
       if (Array.isArray(obj.material)) {
         obj.material = obj.material.map((m) => {
