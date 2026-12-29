@@ -69,7 +69,7 @@ export function ClassroomLighting({ isMobile }: ClassroomLightingProps) {
         shadow-camera-bottom={-2.1}
         shadow-bias={-0.0002}
         shadow-normalBias={0.025}
-        shadow-radius={2}
+        shadow-radius={1.25}
       />
 
       <directionalLight ref={fillRef} position={[3.2, 2.4, 2.2]} intensity={0.3} color="#ffdcae" />
@@ -86,7 +86,7 @@ export function ClassroomLighting({ isMobile }: ClassroomLightingProps) {
         />
       )}
 
-      <Environment files="/models/classroom/kerala_afternoon_1k.hdr" environmentIntensity={0.36} />
+      <Environment files="/models/classroom/kerala_afternoon_512.hdr" environmentIntensity={0.36} />
     </>
   );
 }

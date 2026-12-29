@@ -5,6 +5,7 @@ import { useGLTF } from '@react-three/drei';
 import { onGameEvent } from '../../audio/gameEvents';
 import { useAppStore } from '../../state/useAppStore';
 import { DESK_DIMENSIONS } from '../../game/types';
+import { markScenery, SCENERY_LAYER, shareTextures } from '../performance/scenery';
 
 const SIGNATURE = 'designed by aln';
 
@@ -69,6 +70,8 @@ export function SchoolDesk() {
   const signatureTex = useMemo(() => createSignatureTexture(), []);
 
   useEffect(() => {
+    shareTextures(scene);
+    markScenery(scene);
     scene.traverse((obj) => {
       if (obj instanceof THREE.Mesh) {
         obj.castShadow = true;
@@ -119,6 +122,7 @@ export function SchoolDesk() {
         // Between your hands: the one spot always in frame, on phones too
         position={[0, DESK_DIMENSIONS.topY + 0.0008, 0.2]}
         rotation={[-Math.PI / 2, 0, 0.03]}
+        layers={SCENERY_LAYER}
         receiveShadow
       >
         <planeGeometry args={[0.3, 0.0844]} />
