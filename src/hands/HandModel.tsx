@@ -7,7 +7,14 @@ import { useGameStore } from '../state/useGameStore';
 import { useAppStore } from '../state/useAppStore';
 import { useMultiplayerStore } from '../state/useMultiplayerStore';
 import { isValidAttack } from '../game/rules';
-import { blendToClap, FINGER_COUNT_POSES } from './handPoses';
+import {
+  blendPose,
+  CHEER_FIST_POSE,
+  CLAP_POSE,
+  FINGER_COUNT_POSES,
+  FLAT_DROP_POSE,
+  THUMBS_UP_POSE,
+} from './handPoses';
 import { buildHandRigInstance, updateHandRigPose } from './handRig';
 import { handAnimationCoordinator } from './animationCoordinator';
 
@@ -180,7 +187,12 @@ export function HandModel({
     idleClockRef.current += delta * 1.45;
 
     const clap = mode === 'game' ? ch.clap : 0;
-    const pose = blendToClap(FINGER_COUNT_POSES[fingerCount], clap);
+    let pose = blendPose(FINGER_COUNT_POSES[fingerCount], CLAP_POSE, clap);
+    if (mode === 'game') {
+      pose = blendPose(pose, CHEER_FIST_POSE, ch.cheer);
+      pose = blendPose(pose, THUMBS_UP_POSE, ch.thumb);
+      pose = blendPose(pose, FLAT_DROP_POSE, ch.flat);
+    }
     updateHandRigPose(rig, pose, side, idleClockRef.current, idleBlendRef.current, delta, mode === 'game' ? ch.jolt : 0, clap);
 
     // Subtle lift & wrist adjustment on selection/hover + anatomical desk clearance

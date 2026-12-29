@@ -1,6 +1,7 @@
 import gsap from 'gsap';
 import { FUTURE_HAND_ANCHORS } from '../game/types';
 import type { HandId } from '../game/rules';
+import { emitGameEvent } from '../audio/gameEvents';
 import { CLAP_ELBOW_OUT } from './handPoses';
 
 const CLAP_PALM_DEPTH = 0.0335;
@@ -33,11 +34,15 @@ export interface HandMotionChannel {
   jolt: number;
   /** 0 = showing its count, 1 = open flat for the SPLIT clap */
   clap: number;
+  /** 0..1 towards the winner's fist, then the raised thumb, or the loser's flat hand */
+  cheer: number;
+  thumb: number;
+  flat: number;
   isAnimating: boolean;
 }
 
 function createEmptyChannel(): HandMotionChannel {
-  return { dx: 0, dy: 0, dz: 0, pitch: 0, yaw: 0, roll: 0, jolt: 0, clap: 0, isAnimating: false };
+  return { dx: 0, dy: 0, dz: 0, pitch: 0, yaw: 0, roll: 0, jolt: 0, clap: 0, cheer: 0, thumb: 0, flat: 0, isAnimating: false };
 }
 
 const HAND_ANCHOR_BY_ID: Record<HandId, (typeof FUTURE_HAND_ANCHORS)[number]> = {
@@ -89,6 +94,9 @@ class HandAnimationCoordinator {
       ch.roll = 0;
       ch.jolt = 0;
       ch.clap = 0;
+      ch.cheer = 0;
+      ch.thumb = 0;
+      ch.flat = 0;
       ch.isAnimating = false;
     }
   }
@@ -457,26 +465,56 @@ class HandAnimationCoordinator {
     );
   }
 
-  /** Match over: the winner pumps both hands, the loser slides theirs off the desk. */
+  /** Match over: the winner pumps both fists into a thumbs up, the loser's hands flop onto the desk. */
   runMatchEndGesture(winner: 'player1' | 'player2'): void {
     this.cancelAll();
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const near: HandId[] = ['player-left', 'player-right'];
     const far: HandId[] = ['opponent-left', 'opponent-right'];
     const [winners, losers] = winner === 'player1' ? [near, far] : [far, near];
-    const up = winners.map((id) => this.channels[id]);
-    const down = losers.map((id) => this.channels[id]);
-    for (const ch of [...up, ...down]) ch.isAnimating = true;
-
+    const token = this.generation;
     const tl = gsap.timeline();
     this.activeTimeline = tl;
-    tl.to(up, { dy: 0.15, pitch: 0.5, duration: 0.34, ease: 'back.out(1.6)' }, 0.15);
-    for (let i = 0; i < 3; i++) {
-      tl.to(up, { dy: 0.08, pitch: 0.34, duration: 0.17, ease: 'power2.in' });
-      tl.to(up, { dy: 0.16, pitch: 0.54, duration: 0.26, ease: 'back.out(2)' });
+
+    for (const id of winners) {
+      const ch = this.channels[id];
+      const anchor = HAND_ANCHOR_BY_ID[id];
+      ch.isAnimating = true;
+      // Anatomical left rolls one way, right the other, so both thumbs end on top
+      const turn = anchor.side === 'left' ? 1 : -1;
+      const inward = -Math.sign(anchor.position[0]) * 0.035;
+      const isFar = anchor.seat === 'far';
+      // Seen from above, a half turn shows a thumb best: straight up it reads as a raised finger
+      const upright = isFar ? 1.0 : 0.62;
+      const forward = isFar ? 0.13 : 0.02;
+      tl.to(ch, { cheer: 1, dy: 0.1, dx: inward, dz: forward, roll: turn * upright * 0.85, duration: 0.32, ease: 'back.out(1.5)' }, 0.1);
+      for (let i = 0; i < 2; i++) {
+        tl.to(ch, { dy: 0.03, duration: 0.13, ease: 'power2.in' }, 0.44 + i * 0.36);
+        tl.to(ch, { dy: 0.11, duration: 0.22, ease: 'back.out(2)' }, 0.57 + i * 0.36);
+      }
+      tl.to(ch, { thumb: 1, duration: 0.2, ease: 'back.out(2.4)' }, 1.16);
+      tl.to(ch, { roll: turn * upright, dy: 0.05, duration: 0.45, ease: 'back.out(1.4)' }, 1.16);
+      // Keeps breathing behind the results card
+      tl.to(ch, { dy: 0.058, duration: 1.3, ease: 'sine.inOut', repeat: -1, yoyo: true }, 1.7);
     }
-    tl.to(up, { dy: 0.11, pitch: 0.4, duration: 0.8, ease: 'sine.inOut' });
-    tl.to(down, { dz: winner === 'player1' ? -0.95 : 0.95, pitch: 0.05, duration: 2.2, stagger: 0.18, ease: 'power1.inOut' }, 1.2);
+    tl.call(
+      () => {
+        if (this.generation === token) emitGameEvent('thumbsUp', { player: winner });
+      },
+      [],
+      1.2,
+    );
+
+    losers.forEach((id, i) => {
+      const ch = this.channels[id];
+      ch.isAnimating = true;
+      const at = 0.25 + i * 0.09;
+      const anchor = HAND_ANCHOR_BY_ID[id];
+      // Drawn back and apart, clear of the winner's hands
+      const back = anchor.seat === 'near' ? 0.05 : -0.09;
+      tl.to(ch, { dx: Math.sign(anchor.position[0]) * 0.012, dz: back, dy: 0.075, pitch: 0.16, flat: 1, duration: 0.34, ease: 'power2.out' }, at);
+      tl.to(ch, { dy: 0, pitch: 0, duration: 0.42, ease: 'bounce.out' }, at + 0.4);
+    });
   }
 
   /**

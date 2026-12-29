@@ -90,24 +90,24 @@ export const CLAP_POSE: HandPoseDefinition = {
   deskLift: 0.03,
 };
 
-/** Blends whatever the hand is showing (a fist, two fingers...) towards the open clap. */
-export function blendToClap(pose: HandPoseDefinition, amount: number): HandPoseDefinition {
-  if (amount <= 0) return pose;
-  const mix = (a: number, b: number) => a + (b - a) * amount;
-  const joint = (a: FingerJointAngles, b: FingerJointAngles): FingerJointAngles => ({
-    proximal: mix(a.proximal, b.proximal),
-    intermediate: mix(a.intermediate, b.intermediate),
-    distal: mix(a.distal, b.distal),
-    splay: mix(a.splay, b.splay),
-  });
+const mixJoint = (a: FingerJointAngles, b: FingerJointAngles, t: number): FingerJointAngles => ({
+  proximal: a.proximal + (b.proximal - a.proximal) * t,
+  intermediate: a.intermediate + (b.intermediate - a.intermediate) * t,
+  distal: a.distal + (b.distal - a.distal) * t,
+  splay: a.splay + (b.splay - a.splay) * t,
+});
+
+/** Blends whatever the hand is showing (a fist, two fingers...) towards another pose. */
+export function blendPose(from: HandPoseDefinition, to: HandPoseDefinition, amount: number): HandPoseDefinition {
+  if (amount <= 0) return from;
   return {
-    thumb: joint(pose.thumb, CLAP_POSE.thumb),
-    index: joint(pose.index, CLAP_POSE.index),
-    middle: joint(pose.middle, CLAP_POSE.middle),
-    ring: joint(pose.ring, CLAP_POSE.ring),
-    pinky: joint(pose.pinky, CLAP_POSE.pinky),
-    wristPitch: mix(pose.wristPitch, CLAP_POSE.wristPitch),
-    deskLift: mix(pose.deskLift, CLAP_POSE.deskLift),
+    thumb: mixJoint(from.thumb, to.thumb, amount),
+    index: mixJoint(from.index, to.index, amount),
+    middle: mixJoint(from.middle, to.middle, amount),
+    ring: mixJoint(from.ring, to.ring, amount),
+    pinky: mixJoint(from.pinky, to.pinky, amount),
+    wristPitch: from.wristPitch + (to.wristPitch - from.wristPitch) * amount,
+    deskLift: from.deskLift + (to.deskLift - from.deskLift) * amount,
   };
 }
 
@@ -177,4 +177,23 @@ export const FINGER_COUNT_POSES: Record<FingerCount, HandPoseDefinition> = {
     wristPitch: 0.0,
     deskLift: 0.005,
   },
+};
+
+/** The winner's fist. The thumb springs up from it at the end of the cheer. */
+export const CHEER_FIST_POSE: HandPoseDefinition = { ...FINGER_COUNT_POSES[0], wristPitch: 0, deskLift: 0.045 };
+
+export const THUMBS_UP_POSE: HandPoseDefinition = {
+  ...CHEER_FIST_POSE,
+  thumb: { proximal: -0.5, intermediate: -0.12, distal: -0.16, splay: 0.05 },
+};
+
+/** The loser's hands, dropped flat on the wood with the fingers loose. */
+export const FLAT_DROP_POSE: HandPoseDefinition = {
+  thumb: { proximal: -0.2, intermediate: 0.05, distal: 0.05, splay: 0.4 },
+  index: { proximal: 0.02, intermediate: 0.12, distal: 0.08, splay: 0.16 },
+  middle: { proximal: 0.0, intermediate: 0.1, distal: 0.08, splay: 0.03 },
+  ring: { proximal: 0.03, intermediate: 0.14, distal: 0.08, splay: -0.08 },
+  pinky: { proximal: 0.05, intermediate: 0.16, distal: 0.1, splay: -0.2 },
+  wristPitch: 0,
+  deskLift: 0.004,
 };

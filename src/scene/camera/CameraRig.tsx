@@ -174,7 +174,6 @@ export function CameraRig() {
       isMatchOver: game.matchWinner !== null,
       winner: game.winner,
       roundNumber: game.roundNumber,
-      isTall: aspect < 1,
     });
     if (shots) {
       const flat = (shot: Shot, end: 'from' | 'to') => {
