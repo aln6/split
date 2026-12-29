@@ -348,7 +348,11 @@
 }
 
 .cinematic-letterbox-top,
-.cinematic-letterbox-bottom { background: #000; }
+.cinematic-letterbox-bottom {
+  background: #000;
+  /* Over the title shadow (49), under the blackout and Skip */
+  z-index: 50;
+}
 
 /* ------------------------------------------------------ home and loading -- */
 .home-card { border-radius: 8px; border-color: rgba(226, 182, 90, 0.55); }
@@ -618,23 +622,43 @@
   .cinematic-letterbox-bottom { display: none; }
 }
 
-/* Phones: titles sit low, clear of the hands, on a soft shadow */
+/* Titles sit low, clear of the hands, on a soft shadow */
+.cinematic-typo-stage,
+.cinematic-typo-stage.is-variant-split {
+  /* Just above the black bar */
+  top: auto;
+  bottom: calc(clamp(44px, 9vh, 84px) + 26px);
+}
+
+.cinematic-typo-stage::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  /* Down to the screen edge, with a long soft start. Black bars, when shown, cover the end of it */
+  inset: -190px 0 calc(clamp(44px, 9vh, 84px) * -1 - 26px);
+  background: linear-gradient(
+    180deg,
+    rgba(20, 9, 4, 0) 0%,
+    rgba(20, 9, 4, 0.05) 14%,
+    rgba(20, 9, 4, 0.18) 30%,
+    rgba(20, 9, 4, 0.4) 48%,
+    rgba(20, 9, 4, 0.6) 66%,
+    rgba(20, 9, 4, 0.74) 84%,
+    rgba(20, 9, 4, 0.8) 100%
+  );
+  animation:
+    cinematicFadeIn 0.3s ease-out both,
+    cinematic-shade-out 0.3s var(--typo-exit-delay, 2500ms) ease-in forwards;
+}
+
 @media (orientation: portrait) and (max-width: 768px), (max-height: 520px) {
   .cinematic-typo-stage,
   .cinematic-typo-stage.is-variant-split {
-    top: auto;
     bottom: calc(92px + var(--safe-bottom));
   }
 
   .cinematic-typo-stage::before {
-    content: '';
-    position: absolute;
-    z-index: -1;
-    inset: -110px 0 calc(-92px - var(--safe-bottom));
-    background: linear-gradient(180deg, rgba(20, 9, 4, 0) 0%, rgba(20, 9, 4, 0.78) 55%, rgba(20, 9, 4, 0.88) 100%);
-    animation:
-      cinematicFadeIn 0.3s ease-out both,
-      cinematic-shade-out 0.3s var(--typo-exit-delay, 2500ms) ease-in forwards;
+    inset: -170px 0 calc(-92px - var(--safe-bottom));
   }
 
   .cinematic-typo-sub { font-size: 0.9375rem; }
@@ -645,9 +669,14 @@
   .cinematic-typo-stage,
   .cinematic-typo-stage.is-variant-split { bottom: calc(18px + var(--safe-bottom)); }
 
-  .cinematic-typo-stage::before { inset: -56px 0 calc(-18px - var(--safe-bottom)); }
+  .cinematic-typo-stage::before { inset: -96px 0 calc(-18px - var(--safe-bottom)); }
 }
 
 @keyframes cinematic-shade-out {
   to { opacity: 0; }
 }
+
+/* Labels, not buttons: taps go through to the hands behind them */
+.brand-mark,
+.scoreboard-pill,
+.turn-pill { pointer-events: none; }

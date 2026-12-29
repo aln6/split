@@ -7,7 +7,14 @@ import { useGameStore } from '../state/useGameStore';
 import { useAppStore } from '../state/useAppStore';
 import { useMultiplayerStore } from '../state/useMultiplayerStore';
 import { isValidAttack } from '../game/rules';
-import { blendToClap, FINGER_COUNT_POSES } from './handPoses';
+import {
+  blendPose,
+  CHEER_FIST_POSE,
+  CLAP_POSE,
+  FINGER_COUNT_POSES,
+  FLAT_DROP_POSE,
+  THUMBS_UP_POSE,
+} from './handPoses';
 import { buildHandRigInstance, updateHandRigPose } from './handRig';
 import { handAnimationCoordinator } from './animationCoordinator';
 
@@ -21,6 +28,12 @@ export interface HandModelProps {
 }
 
 const HAND_SCALE = 1.05;
+
+/**
+ * What a tap has to land in: fingertips to the end of the visible sleeve, with room for
+ * a thumb on either side. Stops short of the middle of the desk, where facing hands meet.
+ */
+const TAP_AREA = { width: 0.33, height: 0.08, tipZ: -0.2, sleeveZ: 0.8 };
 
 export function HandModel({
   handId,
@@ -180,7 +193,12 @@ export function HandModel({
     idleClockRef.current += delta * 1.45;
 
     const clap = mode === 'game' ? ch.clap : 0;
-    const pose = blendToClap(FINGER_COUNT_POSES[fingerCount], clap);
+    let pose = blendPose(FINGER_COUNT_POSES[fingerCount], CLAP_POSE, clap);
+    if (mode === 'game') {
+      pose = blendPose(pose, CHEER_FIST_POSE, ch.cheer);
+      pose = blendPose(pose, THUMBS_UP_POSE, ch.thumb);
+      pose = blendPose(pose, FLAT_DROP_POSE, ch.flat);
+    }
     updateHandRigPose(rig, pose, side, idleClockRef.current, idleBlendRef.current, delta, mode === 'game' ? ch.jolt : 0, clap);
 
     // Subtle lift & wrist adjustment on selection/hover + anatomical desk clearance
@@ -272,6 +290,11 @@ export function HandModel({
       <group rotation={baseEuler} scale={HAND_SCALE}>
         <primitive object={rig.root} />
       </group>
+
+      <mesh name="tap-area" position={[0, 0, (TAP_AREA.tipZ + TAP_AREA.sleeveZ) / 2]}>
+        <boxGeometry args={[TAP_AREA.width, TAP_AREA.height, TAP_AREA.sleeveZ - TAP_AREA.tipZ]} />
+        <meshBasicMaterial colorWrite={false} depthWrite={false} />
+      </mesh>
 
       {showRing && (
         <mesh

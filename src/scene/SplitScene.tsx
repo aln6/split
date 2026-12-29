@@ -4,6 +4,7 @@ import { Canvas } from '@react-three/fiber';
 import { SchoolDesk } from './components/SchoolDesk';
 import { ClassroomEnvironment } from './components/ClassroomEnvironment';
 import { MenuStillLife, WindowView } from './components/MenuStillLife';
+import { ChalkScore } from './components/ChalkScore';
 import { ImpactEffects } from './components/ImpactEffects';
 import { ClassroomLighting } from './lighting/ClassroomLighting';
 import { CameraRig } from './camera/CameraRig';
@@ -116,6 +117,7 @@ export function SplitScene() {
             <SchoolDesk />
             <HandsGroup />
             <ImpactEffects />
+            <ChalkScore />
             <ClassroomEnvironment />
             <WindowView />
             <MenuStillLife />

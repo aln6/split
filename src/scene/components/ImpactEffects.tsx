@@ -130,6 +130,10 @@ export function ImpactEffects() {
       onGameEvent('splitPalmContact', ({ player }) => {
         burst(0, DESK_DIMENSIONS.topY + 0.15, player === 'player1' ? 0.1 : -0.1, 48, 0.9);
       }),
+      onGameEvent('thumbsUp', ({ player }) => {
+        const z = player === 'player1' ? 0.14 : -0.14;
+        for (const x of [-0.17, 0.17]) burst(x, DESK_DIMENSIONS.topY + 0.13, z, 60, 1.35);
+      }),
     ];
     return () => unsubs.forEach((u) => u());
   }, [geometry, particles]);

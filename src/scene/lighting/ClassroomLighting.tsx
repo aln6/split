@@ -18,21 +18,18 @@ export function ClassroomLighting({ isMobile }: ClassroomLightingProps) {
 
   useFrame((_, delta) => {
     const seq = useCinematicStore.getState().activeSequence;
-    const defeatMood = useCinematicStore.getState().defeatMoodActive;
     const isMenu = useAppStore.getState().screen !== 'playing';
+    // Results glow like late afternoon, whoever won
+    const isResult = seq === 'victory' || seq === 'defeat';
     const targetHemi = isMenu
       ? 0.95
-      : defeatMood || seq === 'defeat'
-        ? 0.18
+      : isResult
+        ? 0.62
         : seq === 'finalAttack' || seq === 'split'
           ? 0.22
           : 0.3;
-    const targetSun =
-      defeatMood || seq === 'defeat'
-        ? 5.0
-        : seq === 'finalAttack' || seq === 'split' || seq === 'victory'
-          ? 7.4
-          : 6.8;
+    const targetSun = isResult || seq === 'finalAttack' || seq === 'split' ? 7.4 : 6.8;
+    const targetFill = isMenu ? 1.5 : isResult ? 1.7 : 0.3;
 
     const k = 1 - Math.exp(-4.5 * Math.min(delta, 0.05));
     if (hemiRef.current) {
@@ -40,7 +37,7 @@ export function ClassroomLighting({ isMobile }: ClassroomLightingProps) {
     }
     if (fillRef.current) {
       // Sunlight bouncing back off the far wall, so the window side of the room glows on the home screen
-      fillRef.current.intensity = THREE.MathUtils.lerp(fillRef.current.intensity, isMenu ? 1.5 : 0.3, k);
+      fillRef.current.intensity = THREE.MathUtils.lerp(fillRef.current.intensity, targetFill, k);
     }
     if (sunRef.current) {
       sunRef.current.intensity = THREE.MathUtils.lerp(sunRef.current.intensity, targetSun, k);

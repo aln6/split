@@ -10,6 +10,8 @@ export type GameAnimationEventMap = {
   splitPalmContact: { player: PlayerId; left: number; right: number };
   splitCompleted: { player: PlayerId; left: number; right: number };
   handRevived: { handId: HandId; owner: PlayerId; toCount: number };
+  /** The winner's thumbs spring up at the end of a match */
+  thumbsUp: { player: PlayerId };
   deskContact: { handId: HandId };
   invalidAction: { reason: string };
   uiClick: { kind: 'primary' | 'secondary' | 'toggle' };

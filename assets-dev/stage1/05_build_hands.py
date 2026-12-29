@@ -212,7 +212,7 @@ def bake_hand(o, s, f):
     # Drop the forearm that the sleeve always hides
     bm = bmesh.new()
     bm.from_mesh(o.data)
-    bmesh.ops.delete(bm, geom=[v for v in bm.verts if (v.co - f.wrist).dot(f.forearm) > 0.085], context="VERTS")
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if (v.co - f.wrist).dot(f.forearm) > 0.055], context="VERTS")
     bm.to_mesh(o.data)
     bm.free()
     bpy.ops.object.mode_set(mode="EDIT")
