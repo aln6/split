@@ -1,4 +1,4 @@
-import { Component, ReactNode, Suspense, useEffect, useState } from 'react';
+import { Component, ReactNode, Suspense, useCallback, useEffect, useState } from 'react';
 import * as THREE from 'three';
 import { Canvas } from '@react-three/fiber';
 import { SchoolDesk } from './components/SchoolDesk';
@@ -8,6 +8,10 @@ import { ChalkScore } from './components/ChalkScore';
 import { ImpactEffects } from './components/ImpactEffects';
 import { ClassroomLighting } from './lighting/ClassroomLighting';
 import { CameraRig } from './camera/CameraRig';
+import { AdaptiveResolution, ShadowSchedule } from './performance/FrameBudget';
+import { isIntegratedGpu } from './performance/gpu';
+import { SceneWarmup } from './performance/SceneWarmup';
+import { installSkyLight } from './performance/skyLight';
 import { HandsGroup } from '../hands/HandsGroup';
 import { useSceneStore } from '../state/useSceneStore';
 import { useGameStore } from '../state/useGameStore';
@@ -45,44 +49,39 @@ function isWebGLAvailable(): boolean {
   }
 }
 
-function SceneReadySignal() {
-  const setSceneReady = useSceneStore((s) => s.setSceneReady);
-  const setLoadingProgress = useSceneStore((s) => s.setLoadingProgress);
-
-  useEffect(() => {
-    const prevOnProgress = THREE.DefaultLoadingManager.onProgress;
-    THREE.DefaultLoadingManager.onProgress = (_url, loaded, total) => {
-      if (total > 0) {
-        setLoadingProgress(Math.min(0.96, 0.15 + (loaded / total) * 0.81));
-      }
-    };
-
-    const frameId = requestAnimationFrame(() => {
-      setLoadingProgress(1);
-      setSceneReady(true);
-    });
-    return () => {
-      cancelAnimationFrame(frameId);
-      THREE.DefaultLoadingManager.onProgress = prevOnProgress;
-    };
-  }, [setLoadingProgress, setSceneReady]);
-
-  return null;
+/** Moves the loading bar while files arrive. Finishing the bar is SceneWarmup's job. */
+function trackDownloads() {
+  const { setLoadingProgress } = useSceneStore.getState();
+  let furthest = 0;
+  THREE.DefaultLoadingManager.onProgress = (_url, loaded, total) => {
+    if (total === 0) return;
+    furthest = Math.max(furthest, 0.12 + (loaded / total) * 0.5);
+    setLoadingProgress(furthest);
+  };
 }
+trackDownloads();
+installSkyLight();
 
 export function SplitScene() {
   const [webglSupported] = useState(() => isWebGLAvailable());
   const [isMobile, setIsMobile] = useState(() => window.innerWidth <= 768);
   const graphicsQuality = useAppStore((s) => s.graphicsQuality);
 
-  const dpr: [number, number] =
+  // Nothing is drawn until the warm-up is done, or it would stall on the same work
+  const [isWarm, setIsWarm] = useState(false);
+  const handleWarm = useCallback(() => setIsWarm(true), []);
+
+  const dprLimit =
     graphicsQuality === 'low'
-      ? [1, 1]
+      ? 1
       : graphicsQuality === 'medium'
-        ? [1, 1.5]
+        ? isIntegratedGpu && !isMobile
+          ? 1
+          : 1.5
         : isMobile
-          ? [1, 1.5]
-          : [1, 2];
+          ? 1.5
+          : 2;
+  const maxDpr = Math.min(window.devicePixelRatio, dprLimit);
 
   useEffect(() => {
     const onResize = () => setIsMobile(window.innerWidth <= 768);
@@ -98,8 +97,9 @@ export function SplitScene() {
     <div className="scene-viewport" aria-label="3D school desk environment">
       <CanvasErrorBoundary>
         <Canvas
-          shadows={{ type: THREE.PCFSoftShadowMap }}
-          dpr={dpr}
+          frameloop={isWarm ? 'always' : 'never'}
+          shadows={{ type: THREE.PCFShadowMap }}
+          dpr={maxDpr}
           camera={{ fov: 48, near: 0.1, far: 45, position: [1.65, 1.62, 2.35] }}
           gl={{
             antialias: graphicsQuality !== 'low',
@@ -121,9 +121,11 @@ export function SplitScene() {
             <ClassroomEnvironment />
             <WindowView />
             <MenuStillLife />
-            <SceneReadySignal />
+            <ShadowSchedule />
+            <SceneWarmup onReady={handleWarm} />
           </Suspense>
           <CameraRig />
+          <AdaptiveResolution maxDpr={maxDpr} />
         </Canvas>
       </CanvasErrorBoundary>
     </div>

@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { useGLTF } from '@react-three/drei';
 import { useAppStore } from '../../state/useAppStore';
+import { markScenery, SCENERY_LAYER, shareTextures } from '../performance/scenery';
+import { makeMatte } from '../performance/skyLight';
 
 function DustMotes() {
   const pointsRef = useRef<THREE.Points>(null);
@@ -52,7 +54,7 @@ function DustMotes() {
   });
 
   return (
-    <points ref={pointsRef}>
+    <points ref={pointsRef} layers={SCENERY_LAYER}>
       <bufferGeometry>
         <bufferAttribute attach="attributes-position" count={phases.length} array={positions} itemSize={3} />
       </bufferGeometry>
@@ -84,7 +86,7 @@ function SunShafts() {
   return (
     <group>
       {[-2.55, 0.35].map((zPos, i) => (
-        <mesh key={i} position={[-1.95, 1.55, zPos]} rotation={[0, 0.18, -0.52]}>
+        <mesh key={i} position={[-1.95, 1.55, zPos]} rotation={[0, 0.18, -0.52]} layers={SCENERY_LAYER}>
           <planeGeometry args={[3.4, 1.85]} />
           <meshBasicMaterial
             map={shaftTex}
@@ -117,6 +119,11 @@ export function ClassroomEnvironment() {
     let fanMotor: THREE.Object3D | null = null;
     const fronds: { obj: THREE.Object3D; phase: number; baseRx: number }[] = [];
 
+    [shell.scene, furniture.scene, chalkboard.scene, exterior.scene].forEach((root) => {
+      shareTextures(root);
+      markScenery(root);
+    });
+
     [shell.scene, furniture.scene, chalkboard.scene].forEach((root) => {
       root.traverse((obj) => {
         if (obj instanceof THREE.Mesh) {
@@ -125,6 +132,7 @@ export function ClassroomEnvironment() {
           const mat = obj.material;
           if (mat instanceof THREE.MeshStandardMaterial) {
             mat.envMapIntensity = mat.name.includes('Teak') ? 0.55 : 0.35;
+            makeMatte(mat);
             mat.needsUpdate = true;
           }
         }
@@ -162,6 +170,7 @@ export function ClassroomEnvironment() {
             mat.alphaTest = 0.4;
             mat.side = THREE.DoubleSide;
           }
+          makeMatte(mat);
           mat.needsUpdate = true;
         }
       }

@@ -15,16 +15,17 @@ export function HandsGroup() {
   const screen = useAppStore((s) => s.screen);
   const isOpening = useCinematicStore((s) => s.activeSequence === 'opening');
 
-  // Keep wide/menu views clear of disconnected gameplay hands
-  if (screen !== 'playing' && !isOpening) return null;
+  // Hidden in menus rather than removed: building four hands takes long enough to see
+  const isShown = screen === 'playing' || isOpening;
 
   return (
-    <group name="hands-group">
+    <group name="hands-group" visible={isShown}>
       {FUTURE_HAND_ANCHORS.map((anchor, index) => {
         const handId = ANCHOR_TO_HAND_ID[`${anchor.seat}-${anchor.side}`];
         return (
           <HandModel
             key={handId}
+            isShown={isShown}
             handId={handId}
             side={anchor.side}
             position={anchor.position}

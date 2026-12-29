@@ -4,6 +4,7 @@ import { useFrame } from '@react-three/fiber';
 import { DESK_DIMENSIONS } from '../../game/types';
 import { useAppStore } from '../../state/useAppStore';
 import { useGameStore } from '../../state/useGameStore';
+import { SCENERY_LAYER } from '../performance/scenery';
 
 const WIDTH = 0.26;
 const HEIGHT = 0.13;
@@ -99,6 +100,7 @@ export function ChalkScore() {
       visible={false}
       position={[0, DESK_DIMENSIONS.topY + 0.001, 0.045]}
       rotation={[-Math.PI / 2, 0, 0]}
+      layers={SCENERY_LAYER}
       raycast={() => null}
     >
       <planeGeometry args={[WIDTH, HEIGHT]} />

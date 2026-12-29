@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import * as THREE from 'three';
 import { useGLTF, useTexture } from '@react-three/drei';
 import { useAppStore } from '../../state/useAppStore';
+import { SCENERY_LAYER } from '../performance/scenery';
 import { useCinematicStore } from '../../cinematics/cinematicStore';
 
 const PROPS_URL = '/models/classroom/menu_props.glb';
@@ -12,7 +13,7 @@ export function WindowView() {
   const map = useTexture(VIEW_URL);
   map.colorSpace = THREE.SRGBColorSpace;
   return (
-    <mesh position={[-17, 3.4, -2.5]} rotation={[0, Math.PI / 2, 0]} raycast={() => null}>
+    <mesh position={[-17, 3.4, -2.5]} rotation={[0, Math.PI / 2, 0]} layers={SCENERY_LAYER} raycast={() => null}>
       <planeGeometry args={[34, 15]} />
       <meshBasicMaterial map={map} fog={false} />
     </mesh>

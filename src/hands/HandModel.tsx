@@ -25,6 +25,7 @@ export interface HandModelProps {
   rotationY: number;
   phaseOffset: number;
   mode?: 'game' | 'preview';
+  isShown?: boolean;
 }
 
 const HAND_SCALE = 1.05;
@@ -42,6 +43,7 @@ export function HandModel({
   rotationY,
   phaseOffset,
   mode = 'game',
+  isShown = true,
 }: HandModelProps) {
   const { scene: gltfScene } = useGLTF(`/models/hands/${side}.glb`);
   const { scene: threeScene } = useThree();
@@ -183,6 +185,7 @@ export function HandModel({
   }, [isHovered, isSelectable]);
 
   useFrame((state, delta) => {
+    if (!isShown) return;
     const ch = handAnimationCoordinator.getChannel(handId);
     const isPlayingAction = mode === 'game' && ch.isAnimating;
 
